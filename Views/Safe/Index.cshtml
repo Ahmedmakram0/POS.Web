@@ -1,5 +1,5 @@
 @using POS.Web.Services.Financial
-@model List<FinancialTransactionListItemDto>
+@model PagedResult<FinancialTransactionListItemDto>
 @{
     ViewData["Title"] = "الخزينة";
     var accounts = (List<FinancialAccount>)ViewData["Accounts"]!;
@@ -62,7 +62,7 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var t in Model)
+        @foreach (var t in Model.Items)
         {
             <tr>
                 <td>@t.CreatedAt.ToLocalTime().ToString("g")</td>
@@ -79,3 +79,5 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_Pagination" model="Model" />

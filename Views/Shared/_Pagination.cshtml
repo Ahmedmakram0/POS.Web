@@ -1,0 +1,67 @@
+@model PagedResultBase
+@{
+    // Preserve every filter query-string parameter except "page", so pagination links
+    // keep the current search/filter state.
+    var routeData = new Dictionary<string, string>();
+    foreach (var kv in Context.Request.Query)
+    {
+        if (kv.Key != "page" && !string.IsNullOrEmpty(kv.Value.ToString()))
+        {
+            routeData[kv.Key] = kv.Value.ToString();
+        }
+    }
+
+    var start = Math.Max(1, Model.Page - 2);
+    var end = Math.Min(Model.TotalPages, Model.Page + 2);
+}
+
+@if (Model.TotalPages > 1)
+{
+    <nav aria-label="التنقل بين الصفحات">
+        <ul class="pagination justify-content-center">
+            <li class="page-item @(Model.HasPreviousPage ? "" : "disabled")">
+                <a class="page-link" asp-all-route-data="routeData" asp-route-page="@(Model.Page - 1)">السابق</a>
+            </li>
+
+            @if (start > 1)
+            {
+                <li class="page-item"><a class="page-link" asp-all-route-data="routeData" asp-route-page="1">1</a></li>
+                @if (start > 2)
+                {
+                    <li class="page-item disabled"><span class="page-link">…</span></li>
+                }
+            }
+
+            @for (var i = start; i <= end; i++)
+            {
+                <li class="page-item @(i == Model.Page ? "active" : "")">
+                    <a class="page-link" asp-all-route-data="routeData" asp-route-page="@i">@i</a>
+                </li>
+            }
+
+            @if (end < Model.TotalPages)
+            {
+                @if (end < Model.TotalPages - 1)
+                {
+                    <li class="page-item disabled"><span class="page-link">…</span></li>
+                }
+                <li class="page-item"><a class="page-link" asp-all-route-data="routeData" asp-route-page="@Model.TotalPages">@Model.TotalPages</a></li>
+            }
+
+            <li class="page-item @(Model.HasNextPage ? "" : "disabled")">
+                <a class="page-link" asp-all-route-data="routeData" asp-route-page="@(Model.Page + 1)">التالي</a>
+            </li>
+        </ul>
+    </nav>
+}
+
+<div class="text-center text-muted small mb-2">
+    @if (Model.TotalCount == 0)
+    {
+        <span>لا توجد نتائج</span>
+    }
+    else
+    {
+        <span>عرض @Model.FirstItemIndex – @Model.LastItemIndex من أصل @Model.TotalCount</span>
+    }
+</div>

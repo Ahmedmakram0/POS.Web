@@ -9,10 +9,10 @@ namespace POS.Web.Controllers;
 [Authorize]
 public class StoresController(IStoreService storeService) : Controller
 {
-    public async Task<IActionResult> Index(bool includeInactive = false)
+    public async Task<IActionResult> Index(bool includeInactive = false, int page = 1)
     {
         ViewData["IncludeInactive"] = includeInactive;
-        return View(await storeService.GetAllForListAsync(includeInactive));
+        return View(await storeService.GetAllForListAsync(includeInactive, page: page));
     }
 
     [HttpGet]

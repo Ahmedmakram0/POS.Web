@@ -16,7 +16,7 @@ public class ProductsController(
     : Controller
 {
 
-    public async Task<IActionResult> Index(string? search, int? categoryId, int? storeId, bool includeInactive = false, bool onlyLowStock = false)
+    public async Task<IActionResult> Index(string? search, int? categoryId, int? storeId, bool includeInactive = false, bool onlyLowStock = false, int page = 1)
     {
         var filter = new ProductFilter(search, categoryId, includeInactive, onlyLowStock, storeId);
         ViewData["Search"] = search;
@@ -26,7 +26,7 @@ public class ProductsController(
         ViewData["OnlyLowStock"] = onlyLowStock;
         ViewData["Categories"] = await categoryService.GetAllAsync(includeInactive: true);
         ViewData["Stores"] = await storeService.GetAllAsync(includeInactive: true);
-        return View(await productService.GetAllForListAsync(filter));
+        return View(await productService.GetAllForListAsync(filter, page));
     }
 
     public async Task<IActionResult> Details(int id)
@@ -161,7 +161,7 @@ public class ProductsController(
     [HttpGet]
     public async Task<IActionResult> GenerateBarcode()
     {
-        var random = new Random();
+        var random = Random.Shared;
         string barcode;
         do
         {
@@ -196,6 +196,7 @@ public class ProductsController(
             return Json(new
             {
                 id = product.Id, name = product.Name, barcode = product.Barcode, costPrice = product.CostPrice,
+                sellingPrice = product.SellingPrice,
             });
         }
         catch (InvalidOperationException ex)
@@ -225,6 +226,7 @@ public class ProductsController(
         return Json(new
         {
             id = product.Id, name = product.Name, barcode = product.Barcode, costPrice = product.CostPrice,
+            sellingPrice = product.SellingPrice,
         });
     }
 

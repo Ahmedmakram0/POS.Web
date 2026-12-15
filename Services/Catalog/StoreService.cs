@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
 using POS.Web.Services.Common;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Catalog;
 
@@ -9,7 +10,7 @@ public class StoreService(ApplicationDbContext db) : NamedEntityServiceBase<Stor
 {
     protected override DbSet<Store> Set => Db.Stores;
 
-    public async Task<List<StoreListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null)
+    public async Task<PagedResult<StoreListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null, int page = 1, int pageSize = 20)
     {
         var query = Db.Stores.AsQueryable();
 
@@ -23,10 +24,11 @@ public class StoreService(ApplicationDbContext db) : NamedEntityServiceBase<Stor
             query = query.Where(s => s.Name.Contains(term));
         }
 
-        return await query
+        var pagedQuery = query
             .OrderBy(s => s.Name)
-            .Select(s => new StoreListItemDto(s.Id, s.Name, s.Address, s.Phone, s.Status, s.Products.Count))
-            .ToListAsync();
+            .Select(s => new StoreListItemDto(s.Id, s.Name, s.Address, s.Phone, s.Status, s.Products.Count));
+
+        return await PagedResult<StoreListItemDto>.CreateAsync(pagedQuery, page, pageSize);
     }
 
     public async Task<Store> CreateAsync(CreateStoreRequest request)

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Catalog;
 
@@ -13,15 +14,16 @@ public class ProductService(ApplicationDbContext db) : IProductService
         return await query.OrderBy(p => p.Name).ToListAsync();
     }
 
-    public async Task<List<ProductListItemDto>> GetAllForListAsync(ProductFilter? filter = null)
+    public async Task<PagedResult<ProductListItemDto>> GetAllForListAsync(ProductFilter? filter = null, int page = 1, int pageSize = 20)
     {
         var query = ApplyFilter(db.Products, filter);
-        return await query
+        var pagedQuery = query
             .OrderBy(p => p.Name)
             .Select(p => new ProductListItemDto(
                 p.Id, p.Barcode, p.Name, p.Category!.Name, p.Store!.Name, p.Location,
-                p.SellingPrice, p.StockQuantity, p.MinimumStockLevel, p.Status, p.ImageUrl))
-            .ToListAsync();
+                p.SellingPrice, p.StockQuantity, p.MinimumStockLevel, p.Status, p.ImageUrl));
+
+        return await PagedResult<ProductListItemDto>.CreateAsync(pagedQuery, page, pageSize);
     }
 
     private static IQueryable<Product> ApplyFilter(IQueryable<Product> query, ProductFilter? filter)

@@ -1,5 +1,5 @@
 @using POS.Web.Services.Catalog
-@model List<CategoryListItemDto>
+@model PagedResult<CategoryListItemDto>
 @{
     ViewData["Title"] = "الفئات";
     var includeInactive = (bool)ViewData["IncludeInactive"]!;
@@ -31,7 +31,7 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var category in Model)
+        @foreach (var category in Model.Items)
         {
             <tr>
                 <td>@category.Name</td>
@@ -55,3 +55,5 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_Pagination" model="Model" />

@@ -1,5 +1,5 @@
 @using POS.Web.Services.Sales
-@model List<SaleListItemDto>
+@model PagedResult<SaleListItemDto>
 @{
     ViewData["Title"] = "المبيعات";
 }
@@ -37,7 +37,7 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var sale in Model)
+        @foreach (var sale in Model.Items)
         {
             <tr class="@(sale.Status == SaleStatus.Voided ? "table-secondary text-decoration-line-through" : "")">
                 <td>@sale.InvoiceNumber</td>
@@ -59,3 +59,5 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_Pagination" model="Model" />

@@ -11,7 +11,7 @@ namespace POS.Web.Controllers;
 public class SafeController(IFinancialAccountService financialAccountService) : Controller
 {
 
-    public async Task<IActionResult> Index(FinancialAccountType? accountType, DateTime? from, DateTime? to)
+    public async Task<IActionResult> Index(FinancialAccountType? accountType, DateTime? from, DateTime? to, int page = 1)
     {
         ViewData["Accounts"] = await financialAccountService.GetAllAccountsAsync();
         ViewData["AccountType"] = accountType;
@@ -20,7 +20,7 @@ public class SafeController(IFinancialAccountService financialAccountService) : 
 
         var fromUtc = from?.Date.ToUniversalTime();
         var toUtc = to?.Date.AddDays(1).ToUniversalTime();
-        return View(await financialAccountService.GetTransactionsAsync(accountType, fromUtc, toUtc));
+        return View(await financialAccountService.GetTransactionsAsync(accountType, fromUtc, toUtc, page));
     }
 
     [HttpGet]

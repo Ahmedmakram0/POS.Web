@@ -1,5 +1,6 @@
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Catalog;
 
@@ -28,7 +29,7 @@ public record ProductListItemDto(
 public interface IProductService
 {
     Task<List<Product>> GetAllAsync(ProductFilter? filter = null);
-    Task<List<ProductListItemDto>> GetAllForListAsync(ProductFilter? filter = null);
+    Task<PagedResult<ProductListItemDto>> GetAllForListAsync(ProductFilter? filter = null, int page = 1, int pageSize = 20);
     Task<Product?> GetByIdAsync(int id);
     Task<Product?> GetByBarcodeAsync(string barcode);
 

@@ -1,5 +1,6 @@
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Catalog;
 
@@ -10,7 +11,7 @@ public record CategoryListItemDto(int Id, string Name, EntityStatus Status, int 
 public interface ICategoryService
 {
     Task<List<Category>> GetAllAsync(bool includeInactive = false, string? search = null);
-    Task<List<CategoryListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null);
+    Task<PagedResult<CategoryListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null, int page = 1, int pageSize = 20);
     Task<Category?> GetByIdAsync(int id);
     Task<Category> CreateAsync(CreateCategoryRequest request);
     Task<Category> UpdateAsync(int id, UpdateCategoryRequest request);

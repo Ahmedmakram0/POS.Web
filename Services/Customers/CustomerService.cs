@@ -4,6 +4,7 @@ using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
 using POS.Web.Services.Common;
 using POS.Web.Services.Financial;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Customers;
 
@@ -15,7 +16,7 @@ public class CustomerService(ApplicationDbContext db, IFinancialAccountService f
     protected override IQueryable<Customer> ApplySearch(IQueryable<Customer> query, string term) =>
         query.Where(c => c.Name.Contains(term) || (c.Phone != null && c.Phone.Contains(term)));
 
-    public async Task<List<CustomerListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null)
+    public async Task<PagedResult<CustomerListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null, int page = 1, int pageSize = 20)
     {
         var query = Db.Customers.AsQueryable();
 
@@ -29,10 +30,11 @@ public class CustomerService(ApplicationDbContext db, IFinancialAccountService f
             query = query.Where(c => c.Name.Contains(term) || (c.Phone != null && c.Phone.Contains(term)));
         }
 
-        return await query
+        var pagedQuery = query
             .OrderBy(c => c.Name)
-            .Select(c => new CustomerListItemDto(c.Id, c.Name, c.Phone, c.Status))
-            .ToListAsync();
+            .Select(c => new CustomerListItemDto(c.Id, c.Name, c.Phone, c.Status));
+
+        return await PagedResult<CustomerListItemDto>.CreateAsync(pagedQuery, page, pageSize);
     }
 
     public async Task<Customer> CreateAsync(CreateCustomerRequest request)
@@ -87,6 +89,11 @@ public class CustomerService(ApplicationDbContext db, IFinancialAccountService f
         }
 
         var currentBalance = await GetBalanceAsync(customerId);
+
+        if (amount > currentBalance)
+        {
+            throw new InvalidOperationException("المبلغ يتجاوز الرصيد المستحق على العميل.");
+        }
 
         using var dbTransaction = await Db.Database.BeginTransactionAsync();
 

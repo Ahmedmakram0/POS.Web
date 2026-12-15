@@ -15,13 +15,13 @@ namespace POS.Web.Controllers;
 public class SalesController(ISaleService saleService, ApplicationDbContext db, UserManager<ApplicationUser> userManager) : Controller
 {
 
-    public async Task<IActionResult> Index(DateTime? from, DateTime? to)
+    public async Task<IActionResult> Index(DateTime? from, DateTime? to, int page = 1)
     {
         var fromUtc = from?.Date.ToUniversalTime();
         var toUtc = to?.Date.AddDays(1).ToUniversalTime();
         ViewData["From"] = from?.ToString("yyyy-MM-dd");
         ViewData["To"] = to?.ToString("yyyy-MM-dd");
-        return View(await saleService.GetAllForListAsync(fromUtc, toUtc));
+        return View(await saleService.GetAllForListAsync(fromUtc, toUtc, page));
     }
 
     public async Task<IActionResult> Details(int id)

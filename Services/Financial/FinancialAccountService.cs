@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Financial;
 
@@ -19,7 +20,7 @@ public class FinancialAccountService(ApplicationDbContext db) : IFinancialAccoun
     public Task<List<FinancialAccount>> GetAllAccountsAsync() =>
         db.FinancialAccounts.OrderBy(a => a.Type).ToListAsync();
 
-    public async Task<List<FinancialTransactionListItemDto>> GetTransactionsAsync(FinancialAccountType? type = null, DateTime? fromUtc = null, DateTime? toUtc = null)
+    public async Task<PagedResult<FinancialTransactionListItemDto>> GetTransactionsAsync(FinancialAccountType? type = null, DateTime? fromUtc = null, DateTime? toUtc = null, int page = 1, int pageSize = 20)
     {
         var query = db.FinancialTransactions.AsQueryable();
 
@@ -36,12 +37,12 @@ public class FinancialAccountService(ApplicationDbContext db) : IFinancialAccoun
             query = query.Where(t => t.CreatedAt <= to);
         }
 
-        return await query
+        var pagedQuery = query
             .OrderByDescending(t => t.CreatedAt)
-            .Take(200)
             .Select(t => new FinancialTransactionListItemDto(
-                t.CreatedAt, t.FinancialAccount!.Name, t.Type, t.Direction, t.Amount, t.Reference, t.Description))
-            .ToListAsync();
+                t.CreatedAt, t.FinancialAccount!.Name, t.Type, t.Direction, t.Amount, t.Reference, t.Description));
+
+        return await PagedResult<FinancialTransactionListItemDto>.CreateAsync(pagedQuery, page, pageSize);
     }
 
     public async Task<FinancialAccount> GetOrCreateAccountAsync(FinancialAccountType type)

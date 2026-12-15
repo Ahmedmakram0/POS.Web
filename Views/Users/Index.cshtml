@@ -1,4 +1,4 @@
-@model List<UserListItemDto>
+@model PagedResult<UserListItemDto>
 @{
     ViewData["Title"] = "المستخدمون";
 }
@@ -20,7 +20,7 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var user in Model)
+        @foreach (var user in Model.Items)
         {
             <tr>
                 <td>@user.FullName</td>
@@ -49,3 +49,5 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_Pagination" model="Model" />

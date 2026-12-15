@@ -1,5 +1,5 @@
 @using POS.Web.Services.Catalog
-@model List<ProductListItemDto>
+@model PagedResult<ProductListItemDto>
 @{
     ViewData["Title"] = "المنتجات";
     var categories = (List<Category>)ViewData["Categories"]!;
@@ -66,7 +66,7 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var product in Model)
+        @foreach (var product in Model.Items)
         {
             <tr class="@(product.StockQuantity <= product.MinimumStockLevel ? "table-warning" : "")">
                 <td>
@@ -111,3 +111,5 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_Pagination" model="Model" />

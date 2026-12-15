@@ -1,5 +1,6 @@
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Sales;
 
@@ -16,7 +17,7 @@ public record SaleListItemDto(
 public interface ISaleService
 {
     Task<List<Sale>> GetAllAsync(DateTime? fromUtc = null, DateTime? toUtc = null);
-    Task<List<SaleListItemDto>> GetAllForListAsync(DateTime? fromUtc = null, DateTime? toUtc = null);
+    Task<PagedResult<SaleListItemDto>> GetAllForListAsync(DateTime? fromUtc = null, DateTime? toUtc = null, int page = 1, int pageSize = 20);
     Task<Sale?> GetByIdAsync(int id);
 
     /// <summary>Prices every line, deducts stock, records payments, and posts the resulting cash/credit movements. Runs in a single transaction.</summary>

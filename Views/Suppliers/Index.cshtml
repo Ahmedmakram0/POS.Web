@@ -1,5 +1,5 @@
 @using POS.Web.Services.Purchasing
-@model List<SupplierListItemDto>
+@model PagedResult<SupplierListItemDto>
 @{
     ViewData["Title"] = "الموردين";
 }
@@ -22,7 +22,7 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var supplier in Model)
+        @foreach (var supplier in Model.Items)
         {
             <tr>
                 <td><a asp-action="Details" asp-route-id="@supplier.Id">@supplier.Name</a></td>
@@ -45,3 +45,5 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_Pagination" model="Model" />

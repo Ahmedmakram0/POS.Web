@@ -1,5 +1,6 @@
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Customers;
 
@@ -10,7 +11,7 @@ public record CustomerListItemDto(int Id, string Name, string? Phone, EntityStat
 public interface ICustomerService
 {
     Task<List<Customer>> GetAllAsync(bool includeInactive = false, string? search = null);
-    Task<List<CustomerListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null);
+    Task<PagedResult<CustomerListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null, int page = 1, int pageSize = 20);
     Task<Customer?> GetByIdAsync(int id);
     Task<Customer> CreateAsync(CreateCustomerRequest request);
     Task<Customer> UpdateAsync(int id, UpdateCustomerRequest request);

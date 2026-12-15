@@ -13,7 +13,7 @@ public class PurchasesController(
     : Controller
 {
 
-    public async Task<IActionResult> Index() => View(await purchaseInvoiceService.GetAllForListAsync());
+    public async Task<IActionResult> Index(int page = 1) => View(await purchaseInvoiceService.GetAllForListAsync(page: page));
 
     public async Task<IActionResult> Details(int id)
     {
@@ -57,7 +57,7 @@ public class PurchasesController(
         {
             var request = new CreatePurchaseInvoiceRequest(
                 model.SupplierId,
-                items.Select(i => new PurchaseItemRequest(i.ProductId, i.Quantity, i.UnitCostPrice)).ToList(),
+                items.Select(i => new PurchaseItemRequest(i.ProductId, i.Quantity, i.UnitCostPrice, i.SellingPrice)).ToList(),
                 model.AmountPaidNow,
                 model.PaymentMethod,
                 model.SupplierInvoiceReference);

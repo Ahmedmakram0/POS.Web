@@ -11,11 +11,11 @@ namespace POS.Web.Controllers;
 public class CustomersController(ICustomerService customerService) : Controller
 {
 
-    public async Task<IActionResult> Index(string? search, bool includeInactive = false)
+    public async Task<IActionResult> Index(string? search, bool includeInactive = false, int page = 1)
     {
         ViewData["Search"] = search;
         ViewData["IncludeInactive"] = includeInactive;
-        return View(await customerService.GetAllForListAsync(includeInactive, search));
+        return View(await customerService.GetAllForListAsync(includeInactive, search, page));
     }
 
     public async Task<IActionResult> Details(int id)

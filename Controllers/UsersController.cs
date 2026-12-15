@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using POS.Web.Authorization;
 using POS.Web.Data;
 using POS.Web.Models.Identity;
@@ -11,16 +12,32 @@ namespace POS.Web.Controllers;
 [Authorize(Roles = "SuperAdmin,Admin")]
 public class UsersController(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager) : Controller
 {
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(int page = 1, int pageSize = 20)
     {
-        var users = userManager.Users.OrderBy(u => u.FullName).ToList();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var totalCount = await userManager.Users.CountAsync();
+        var users = userManager.Users
+            .OrderBy(u => u.FullName)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+
         var items = new List<UserListItemDto>();
         foreach (var user in users)
         {
             var roles = await userManager.GetRolesAsync(user);
             items.Add(new UserListItemDto(user.Id, user.FullName, user.Email, string.Join(", ", roles), user.IsSuspended));
         }
-        return View(items);
+
+        return View(new PagedResult<UserListItemDto>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount,
+        });
     }
 
     [HttpGet]

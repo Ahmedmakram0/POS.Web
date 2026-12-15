@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
 using POS.Web.Services.Common;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Catalog;
 
@@ -9,7 +10,7 @@ public class CategoryService(ApplicationDbContext db) : NamedEntityServiceBase<C
 {
     protected override DbSet<Category> Set => Db.Categories;
 
-    public async Task<List<CategoryListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null)
+    public async Task<PagedResult<CategoryListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null, int page = 1, int pageSize = 20)
     {
         var query = Db.Categories.AsQueryable();
 
@@ -23,10 +24,11 @@ public class CategoryService(ApplicationDbContext db) : NamedEntityServiceBase<C
             query = query.Where(c => c.Name.Contains(term));
         }
 
-        return await query
+        var pagedQuery = query
             .OrderBy(c => c.Name)
-            .Select(c => new CategoryListItemDto(c.Id, c.Name, c.Status, c.Products.Count))
-            .ToListAsync();
+            .Select(c => new CategoryListItemDto(c.Id, c.Name, c.Status, c.Products.Count));
+
+        return await PagedResult<CategoryListItemDto>.CreateAsync(pagedQuery, page, pageSize);
     }
 
     public async Task<Category> CreateAsync(CreateCategoryRequest request)

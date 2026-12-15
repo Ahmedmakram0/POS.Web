@@ -1,5 +1,5 @@
 @using POS.Web.Services.Customers
-@model List<CustomerListItemDto>
+@model PagedResult<CustomerListItemDto>
 @{
     ViewData["Title"] = "العملاء";
 }
@@ -22,7 +22,7 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var customer in Model)
+        @foreach (var customer in Model.Items)
         {
             <tr>
                 <td><a asp-action="Details" asp-route-id="@customer.Id">@customer.Name</a></td>
@@ -45,3 +45,5 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_Pagination" model="Model" />

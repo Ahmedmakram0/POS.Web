@@ -1,13 +1,21 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.Models.Identity;
 using POS.Web.Services.Catalog;
+using POS.Web.Services.Common;
 using POS.Web.Services.Financial;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Sales;
 
-public class SaleService(ApplicationDbContext db, IInventoryService inventory, IFinancialAccountService financial)
+public class SaleService(
+    ApplicationDbContext db,
+    IInventoryService inventory,
+    IFinancialAccountService financial,
+    UserManager<ApplicationUser> userManager)
     : ISaleService
 {
     public async Task<List<Sale>> GetAllAsync(DateTime? fromUtc = null, DateTime? toUtc = null)
@@ -26,7 +34,7 @@ public class SaleService(ApplicationDbContext db, IInventoryService inventory, I
         return await query.OrderByDescending(s => s.CreatedAt).ToListAsync();
     }
 
-    public async Task<List<SaleListItemDto>> GetAllForListAsync(DateTime? fromUtc = null, DateTime? toUtc = null)
+    public async Task<PagedResult<SaleListItemDto>> GetAllForListAsync(DateTime? fromUtc = null, DateTime? toUtc = null, int page = 1, int pageSize = 20)
     {
         var query = db.Sales.AsQueryable();
 
@@ -39,12 +47,13 @@ public class SaleService(ApplicationDbContext db, IInventoryService inventory, I
             query = query.Where(s => s.CreatedAt <= to);
         }
 
-        return await query
+        var pagedQuery = query
             .OrderByDescending(s => s.CreatedAt)
             .Select(s => new SaleListItemDto(
-                s.Id, s.InvoiceNumber, s.CreatedAt, s.Customer!.Name,
-                s.Total, s.Status, s.Items.Any(i => i.MinimumPriceOverridden)))
-            .ToListAsync();
+                s.Id, s.InvoiceNumber, s.CreatedAt, s.Customer != null ? s.Customer.Name : null,
+                s.Total, s.Status, s.Items.Any(i => i.MinimumPriceOverridden)));
+
+        return await PagedResult<SaleListItemDto>.CreateAsync(pagedQuery, page, pageSize);
     }
 
     public Task<Sale?> GetByIdAsync(int id) =>
@@ -73,6 +82,12 @@ public class SaleService(ApplicationDbContext db, IInventoryService inventory, I
             throw new InvalidOperationException("A customer is required for a sale that includes a credit payment.");
         }
 
+        // Discount authorization: SuperAdmin/Admin are unrestricted. Everyone else is limited by
+        // their per-user discount permissions (see ApplicationUser / UsersController).
+        var cashier = await userManager.FindByIdAsync(cashierUserId);
+        var isPrivileged = cashier is not null &&
+            (await userManager.IsInRoleAsync(cashier, "SuperAdmin") || await userManager.IsInRoleAsync(cashier, "Admin"));
+
         var lineItems = new List<SaleItem>();
         decimal subtotal = 0;
         decimal totalDiscount = 0;
@@ -99,6 +114,24 @@ public class SaleService(ApplicationDbContext db, IInventoryService inventory, I
             finalUnitPrice = Math.Max(0, finalUnitPrice);
             var discountPerUnit = originalUnitPrice - finalUnitPrice;
 
+            if (!isPrivileged && cashier is not null)
+            {
+                var minPrice = product.MinimumSellingPrice;
+                if (finalUnitPrice < minPrice && !cashier.CanOverrideMinimumPrice)
+                {
+                    throw new InvalidOperationException($"لا يمكنك بيع '{product.Name}' بأقل من الحد الأدنى للسعر ({minPrice:N2}).");
+                }
+
+                if (discountPerUnit > 0 && originalUnitPrice > 0)
+                {
+                    var discountPercent = discountPerUnit / originalUnitPrice * 100m;
+                    if (discountPercent > cashier.MaxDiscountPercent && !cashier.CanDiscountToMinimumPrice)
+                    {
+                        throw new InvalidOperationException($"الخصم على '{product.Name}' ({discountPercent:N2}%) يتجاوز الحد الأقصى المسموح لك ({cashier.MaxDiscountPercent:N2}%).");
+                    }
+                }
+            }
+
             var saleItem = new SaleItem
             {
                 ProductId = product.Id,
@@ -121,6 +154,12 @@ public class SaleService(ApplicationDbContext db, IInventoryService inventory, I
         }
 
         var total = subtotal - totalDiscount;
+
+        if (creditAmount > total)
+        {
+            throw new InvalidOperationException("مبلغ البيع الآجل يتجاوز إجمالي الفاتورة.");
+        }
+
         var amountDueAfterCredit = total - creditAmount;
 
         if (nonCreditPaid < amountDueAfterCredit)
@@ -133,12 +172,9 @@ public class SaleService(ApplicationDbContext db, IInventoryService inventory, I
         using var dbTransaction = await db.Database.BeginTransactionAsync();
 
         var today = DateTime.UtcNow.Date;
-        var todaysCount = await db.Sales.CountAsync(s => s.CreatedAt >= today);
-        var invoiceNumber = $"S-{today:yyyyMMdd}-{todaysCount + 1:0000}";
 
         var sale = new Sale
         {
-            InvoiceNumber = invoiceNumber,
             CashierUserId = cashierUserId,
             CustomerId = request.CustomerId,
             SubtotalBeforeDiscount = subtotal,
@@ -148,8 +184,13 @@ public class SaleService(ApplicationDbContext db, IInventoryService inventory, I
             ChangeGiven = changeGiven,
             CreditAmount = creditAmount,
         };
-        db.Sales.Add(sale);
-        await db.SaveChangesAsync();
+
+        await InvoiceNumbering.SaveWithDailySequenceAsync(
+            db,
+            sale,
+            (s, number) => s.InvoiceNumber = number,
+            () => db.Sales.CountAsync(s => s.CreatedAt >= today),
+            n => $"S-{today:yyyyMMdd}-{n:0000}");
 
         foreach (var item in lineItems)
         {

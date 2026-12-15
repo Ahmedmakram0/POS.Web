@@ -9,14 +9,14 @@ namespace POS.Web.Controllers;
 [Authorize]
 public class SuppliersController(ISupplierService supplierService, IPurchaseInvoiceService purchaseInvoiceService) : Controller
 {
-    public async Task<IActionResult> Index(string? search, bool includeInactive = false)
+    public async Task<IActionResult> Index(string? search, bool includeInactive = false, int page = 1)
     {
         ViewData["Search"] = search;
         ViewData["IncludeInactive"] = includeInactive;
-        return View(await supplierService.GetAllForListAsync(includeInactive, search));
+        return View(await supplierService.GetAllForListAsync(includeInactive, search, page));
     }
 
-    public async Task<IActionResult> Details(int id)
+    public async Task<IActionResult> Details(int id, int page = 1)
     {
         var supplier = await supplierService.GetByIdAsync(id);
         if (supplier is null)
@@ -25,7 +25,7 @@ public class SuppliersController(ISupplierService supplierService, IPurchaseInvo
         }
 
         ViewData["OutstandingBalance"] = await supplierService.GetOutstandingBalanceAsync(id);
-        ViewData["Invoices"] = await purchaseInvoiceService.GetAllForListAsync(supplierId: id);
+        ViewData["Invoices"] = await purchaseInvoiceService.GetAllForListAsync(supplierId: id, page: page, pageSize: 10);
         return View(supplier);
     }
 

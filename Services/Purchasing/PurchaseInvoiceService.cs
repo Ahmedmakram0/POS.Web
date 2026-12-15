@@ -3,7 +3,9 @@ using POS.Web.Data;
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
 using POS.Web.Services.Catalog;
+using POS.Web.Services.Common;
 using POS.Web.Services.Financial;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Purchasing;
 
@@ -27,7 +29,7 @@ public class PurchaseInvoiceService(ApplicationDbContext db, IInventoryService i
         return await query.OrderByDescending(p => p.CreatedAt).ToListAsync();
     }
 
-    public async Task<List<PurchaseInvoiceListItemDto>> GetAllForListAsync(int? supplierId = null, PurchaseInvoiceStatus? status = null)
+    public async Task<PagedResult<PurchaseInvoiceListItemDto>> GetAllForListAsync(int? supplierId = null, PurchaseInvoiceStatus? status = null, int page = 1, int pageSize = 20)
     {
         var query = db.PurchaseInvoices.AsQueryable();
 
@@ -40,12 +42,13 @@ public class PurchaseInvoiceService(ApplicationDbContext db, IInventoryService i
             query = query.Where(p => p.Status == s);
         }
 
-        return await query
+        var pagedQuery = query
             .OrderByDescending(p => p.CreatedAt)
             .Select(p => new PurchaseInvoiceListItemDto(
                 p.Id, p.InvoiceNumber, p.SupplierInvoiceReference, p.Supplier!.Name,
-                p.CreatedAt, p.Total, p.AmountPaid, p.OutstandingAmount, p.Status))
-            .ToListAsync();
+                p.CreatedAt, p.Total, p.AmountPaid, p.OutstandingAmount, p.Status));
+
+        return await PagedResult<PurchaseInvoiceListItemDto>.CreateAsync(pagedQuery, page, pageSize);
     }
 
     public Task<PurchaseInvoice?> GetByIdAsync(int id) =>
@@ -72,12 +75,9 @@ public class PurchaseInvoiceService(ApplicationDbContext db, IInventoryService i
         using var dbTransaction = await db.Database.BeginTransactionAsync();
 
         var today = DateTime.UtcNow.Date;
-        var todaysCount = await db.PurchaseInvoices.CountAsync(p => p.CreatedAt >= today);
-        var invoiceNumber = $"P-{today:yyyyMMdd}-{todaysCount + 1:0000}";
 
         var invoice = new PurchaseInvoice
         {
-            InvoiceNumber = invoiceNumber,
             SupplierInvoiceReference = string.IsNullOrWhiteSpace(request.SupplierInvoiceReference) ? null : request.SupplierInvoiceReference.Trim(),
             SupplierId = request.SupplierId,
             CreatedByUserId = createdByUserId,
@@ -88,8 +88,13 @@ public class PurchaseInvoiceService(ApplicationDbContext db, IInventoryService i
                 : amountPaid >= total ? PurchaseInvoiceStatus.Paid
                 : PurchaseInvoiceStatus.PartiallyPaid,
         };
-        db.PurchaseInvoices.Add(invoice);
-        await db.SaveChangesAsync();
+
+        await InvoiceNumbering.SaveWithDailySequenceAsync(
+            db,
+            invoice,
+            (i, number) => i.InvoiceNumber = number,
+            () => db.PurchaseInvoices.CountAsync(p => p.CreatedAt >= today),
+            n => $"P-{today:yyyyMMdd}-{n:0000}");
 
         foreach (var item in request.Items)
         {
@@ -102,10 +107,40 @@ public class PurchaseInvoiceService(ApplicationDbContext db, IInventoryService i
                 ProductId = item.ProductId,
                 Quantity = item.Quantity,
                 UnitCostPrice = item.UnitCostPrice,
+                SellingPrice = item.SellingPrice,
                 LineTotal = item.Quantity * item.UnitCostPrice,
             });
 
             product.CostPrice = item.UnitCostPrice;
+
+            // Register the sell price; raise the product's stored sell price only when the new
+            // value is higher than what is already saved.
+            if (item.SellingPrice > product.SellingPrice)
+            {
+                var now = DateTime.UtcNow;
+                product.SellingPrice = item.SellingPrice;
+
+                var openHistory = await db.ProductPriceHistories
+                    .Where(h => h.ProductId == product.Id && h.EffectiveTo == null)
+                    .OrderByDescending(h => h.EffectiveFrom)
+                    .FirstOrDefaultAsync();
+                if (openHistory is not null)
+                {
+                    openHistory.EffectiveTo = now;
+                }
+
+                db.ProductPriceHistories.Add(new ProductPriceHistory
+                {
+                    ProductId = product.Id,
+                    CostPrice = product.CostPrice,
+                    SellingPrice = product.SellingPrice,
+                    MinimumSellingPrice = product.MinimumSellingPrice,
+                    EffectiveFrom = now,
+                    ChangedByUserId = createdByUserId,
+                    ChangeReason = "تحديث سعر البيع من فاتورة شراء",
+                });
+            }
+
             product.UpdatedAt = DateTime.UtcNow;
 
             await inventory.AdjustStockAsync(

@@ -1,9 +1,10 @@
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Purchasing;
 
-public record PurchaseItemRequest(int ProductId, int Quantity, decimal UnitCostPrice);
+public record PurchaseItemRequest(int ProductId, int Quantity, decimal UnitCostPrice, decimal SellingPrice);
 
 public record CreatePurchaseInvoiceRequest(
     int SupplierId,
@@ -19,7 +20,7 @@ public record PurchaseInvoiceListItemDto(
 public interface IPurchaseInvoiceService
 {
     Task<List<PurchaseInvoice>> GetAllAsync(int? supplierId = null, PurchaseInvoiceStatus? status = null);
-    Task<List<PurchaseInvoiceListItemDto>> GetAllForListAsync(int? supplierId = null, PurchaseInvoiceStatus? status = null);
+    Task<PagedResult<PurchaseInvoiceListItemDto>> GetAllForListAsync(int? supplierId = null, PurchaseInvoiceStatus? status = null, int page = 1, int pageSize = 20);
     Task<PurchaseInvoice?> GetByIdAsync(int id);
 
     /// <summary>Creates the invoice, receives stock for every line, updates product cost prices, and posts any immediate payment.</summary>

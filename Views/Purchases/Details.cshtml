@@ -38,7 +38,7 @@
 <h5 class="mb-3">الأصناف</h5>
 <div class="table-responsive">
 <table class="table table-striped mb-4">
-    <thead><tr><th>المنتج</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th></th></tr></thead>
+    <thead><tr><th>المنتج</th><th>الكمية</th><th>سعر التكلفة</th><th>سعر البيع</th><th>الإجمالي</th><th></th></tr></thead>
     <tbody>
         @foreach (var item in Model.Items)
         {
@@ -46,6 +46,7 @@
                 <td>@item.Product?.Name</td>
                 <td>@item.Quantity</td>
                 <td>@item.UnitCostPrice.ToString("N2")</td>
+                <td>@item.SellingPrice.ToString("N2")</td>
                 <td>@item.LineTotal.ToString("N2")</td>
                 <td class="text-end">
                     <a class="btn btn-sm btn-outline-dark" asp-controller="Products" asp-action="PrintLabels" asp-route-id="@item.ProductId" target="_blank" title="طباعة ملصق الباركود">
