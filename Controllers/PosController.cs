@@ -72,6 +72,15 @@ public class PosController(ISaleService saleService, IProductService productServ
             var sale = await saleService.CreateAsync(request, this.GetCurrentUserId());
             return Json(new { saleId = sale.Id });
         }
+        catch (DiscountApprovalRequiredException ex)
+        {
+            return BadRequest(new
+            {
+                message = ex.Message,
+                requiresApproval = true,
+                violations = ex.Violations.Select(v => new { v.ProductId, v.ProductName, v.Kind, v.Message }),
+            });
+        }
         catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException or ArgumentException)
         {
             return BadRequest(new { message = ex.Message });

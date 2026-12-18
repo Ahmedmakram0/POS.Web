@@ -1,5 +1,7 @@
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.Services.Common;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Catalog;
 
@@ -15,4 +17,5 @@ public interface IInventoryService
         string? reason = null);
 
     Task<List<StockMovement>> GetMovementsForProductAsync(int productId);
+    Task<PagedResult<StockMovement>> GetMovementsForProductPagedAsync(int productId, int page = 1, int pageSize = Paging.DefaultPageSize);
 }

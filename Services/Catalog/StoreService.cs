@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
 using POS.Web.Services.Common;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Catalog;
 
@@ -9,7 +10,14 @@ public class StoreService(ApplicationDbContext db) : NamedEntityServiceBase<Stor
 {
     protected override DbSet<Store> Set => Db.Stores;
 
-    public async Task<List<StoreListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null)
+    public async Task<List<StoreListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null) =>
+        await BuildListQuery(includeInactive, search).ToListAsync();
+
+    public Task<PagedResult<StoreListItemDto>> GetPagedForListAsync(
+        bool includeInactive = false, string? search = null, int page = 1, int pageSize = Paging.DefaultPageSize) =>
+        BuildListQuery(includeInactive, search).ToPagedAsync(page, pageSize);
+
+    private IQueryable<StoreListItemDto> BuildListQuery(bool includeInactive, string? search)
     {
         var query = Db.Stores.AsQueryable();
 
@@ -23,10 +31,10 @@ public class StoreService(ApplicationDbContext db) : NamedEntityServiceBase<Stor
             query = query.Where(s => s.Name.Contains(term));
         }
 
-        return await query
+        return query
             .OrderBy(s => s.Name)
-            .Select(s => new StoreListItemDto(s.Id, s.Name, s.Address, s.Phone, s.Status, s.Products.Count))
-            .ToListAsync();
+            .ThenBy(s => s.Id)
+            .Select(s => new StoreListItemDto(s.Id, s.Name, s.Address, s.Phone, s.Status, s.Products.Count));
     }
 
     public async Task<Store> CreateAsync(CreateStoreRequest request)

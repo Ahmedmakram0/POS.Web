@@ -418,6 +418,20 @@ namespace POS.Web.Data.Migrations
                     b.ToTable("DiscountSettings");
                 });
 
+            modelBuilder.Entity("POS.Web.Models.Entities.DocumentSequence", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("NextValue")
+                        .HasColumnType("int");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("DocumentSequences");
+                });
+
             modelBuilder.Entity("POS.Web.Models.Entities.FinancialAccount", b =>
                 {
                     b.Property<int>("Id")
@@ -433,6 +447,12 @@ namespace POS.Web.Data.Migrations
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<int>("Type")
                         .HasColumnType("int");

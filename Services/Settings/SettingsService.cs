@@ -3,12 +3,20 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
+using POS.Web.Services.Audit;
+using POS.Web.Services.Common;
+using System.Security.Claims;
+using System.Text.Json;
 
 namespace POS.Web.Services.Settings;
 
-public class SettingsService(ApplicationDbContext db, IWebHostEnvironment env) : ISettingsService
+public class SettingsService(
+    ApplicationDbContext db,
+    IWebHostEnvironment env,
+    IAuditService audit,
+    IHttpContextAccessor httpContextAccessor) : ISettingsService
 {
-    private static readonly string[] AllowedLogoExtensions = [".png", ".jpg", ".jpeg", ".webp", ".svg"];
+    private string CurrentUserId => httpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "system";
 
     public Task<SystemSettings> GetSystemSettingsAsync() => GetOrCreateAsync(db.SystemSettings);
     public Task<ReceiptSettings> GetReceiptSettingsAsync() => GetOrCreateAsync(db.ReceiptSettings);
@@ -17,17 +25,33 @@ public class SettingsService(ApplicationDbContext db, IWebHostEnvironment env) :
     public async Task SaveSystemSettingsAsync(SystemSettings model)
     {
         var settings = await GetSystemSettingsAsync();
+        var oldValues = JsonSerializer.Serialize(new
+        {
+            settings.StoreName, settings.StoreAddress, settings.StorePhone, settings.Currency, settings.DefaultLowStockThreshold,
+        });
         settings.StoreName = model.StoreName;
         settings.StoreAddress = model.StoreAddress;
         settings.StorePhone = model.StorePhone;
         settings.Currency = model.Currency;
         settings.DefaultLowStockThreshold = model.DefaultLowStockThreshold;
         await db.SaveChangesAsync();
+
+        await audit.LogAsync(
+            CurrentUserId, "SystemSettingsUpdated", nameof(SystemSettings), settings.Id.ToString(),
+            oldValue: oldValues,
+            newValue: JsonSerializer.Serialize(new
+            {
+                settings.StoreName, settings.StoreAddress, settings.StorePhone, settings.Currency, settings.DefaultLowStockThreshold,
+            }));
     }
 
     public async Task<string?> SaveReceiptSettingsAsync(ReceiptSettings model, IFormFile? logoFile)
     {
         var settings = await GetReceiptSettingsAsync();
+        var oldValues = JsonSerializer.Serialize(new
+        {
+            settings.ReceiptTitle, settings.TaxInfo, settings.FooterMessage, settings.ReceiptWidthMm, settings.LogoUrl,
+        });
         settings.ReceiptTitle = model.ReceiptTitle;
         settings.TaxInfo = model.TaxInfo;
         settings.FooterMessage = model.FooterMessage;
@@ -35,11 +59,12 @@ public class SettingsService(ApplicationDbContext db, IWebHostEnvironment env) :
 
         if (logoFile is { Length: > 0 })
         {
-            var extension = Path.GetExtension(logoFile.FileName).ToLowerInvariant();
-            if (!AllowedLogoExtensions.Contains(extension))
+            if (!ImageFileValidator.TryValidate(logoFile, out var error))
             {
-                return "صيغة الصورة غير مدعومة. الصيغ المسموحة: PNG, JPG, WEBP, SVG.";
+                return error;
             }
+
+            var extension = Path.GetExtension(logoFile.FileName).ToLowerInvariant();
 
             var uploadsDir = Path.Combine(env.WebRootPath, "uploads");
             Directory.CreateDirectory(uploadsDir);
@@ -63,15 +88,35 @@ public class SettingsService(ApplicationDbContext db, IWebHostEnvironment env) :
         }
 
         await db.SaveChangesAsync();
+
+        await audit.LogAsync(
+            CurrentUserId, "ReceiptSettingsUpdated", nameof(ReceiptSettings), settings.Id.ToString(),
+            oldValue: oldValues,
+            newValue: JsonSerializer.Serialize(new
+            {
+                settings.ReceiptTitle, settings.TaxInfo, settings.FooterMessage, settings.ReceiptWidthMm, settings.LogoUrl,
+            }));
         return null;
     }
 
     public async Task SaveDiscountSettingsAsync(DiscountSettings model)
     {
         var settings = await GetDiscountSettingsAsync();
+        var oldValues = JsonSerializer.Serialize(new
+        {
+            settings.DefaultCashierMaxDiscountPercent, settings.RequireManagerApprovalAboveLimit,
+        });
         settings.DefaultCashierMaxDiscountPercent = model.DefaultCashierMaxDiscountPercent;
         settings.RequireManagerApprovalAboveLimit = model.RequireManagerApprovalAboveLimit;
         await db.SaveChangesAsync();
+
+        await audit.LogAsync(
+            CurrentUserId, "DiscountSettingsUpdated", nameof(DiscountSettings), settings.Id.ToString(),
+            oldValue: oldValues,
+            newValue: JsonSerializer.Serialize(new
+            {
+                settings.DefaultCashierMaxDiscountPercent, settings.RequireManagerApprovalAboveLimit,
+            }));
     }
 
     private async Task<T> GetOrCreateAsync<T>(DbSet<T> set) where T : class, new()

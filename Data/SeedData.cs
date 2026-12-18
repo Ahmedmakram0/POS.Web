@@ -13,7 +13,17 @@ public static class SeedData
     public static async Task InitializeAsync(IServiceProvider services)
     {
         var db = services.GetRequiredService<ApplicationDbContext>();
-        await db.Database.MigrateAsync();
+        var configuration = services.GetRequiredService<IConfiguration>();
+        var environment = services.GetRequiredService<IWebHostEnvironment>();
+
+        // Migrations are an explicit release step in production; allow auto-migrate in
+        // development (or when Database:MigrateOnStartup is explicitly true).
+        var migrateOnStartup = configuration.GetValue<bool?>("Database:MigrateOnStartup")
+            ?? environment.IsDevelopment();
+        if (migrateOnStartup)
+        {
+            await db.Database.MigrateAsync();
+        }
 
         var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
         foreach (var role in Roles)
@@ -23,7 +33,6 @@ public static class SeedData
         }
 
         var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
-        var configuration = services.GetRequiredService<IConfiguration>();
         // Override via Seed:SuperAdminEmail / Seed:SuperAdminPassword (appsettings or user-secrets)
         // for anything beyond local development -- these defaults are not meant for production.
         var superAdminEmail = configuration["Seed:SuperAdminEmail"] ?? "admin@pos.local";

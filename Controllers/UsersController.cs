@@ -4,23 +4,29 @@ using Microsoft.AspNetCore.Mvc;
 using POS.Web.Authorization;
 using POS.Web.Data;
 using POS.Web.Models.Identity;
+using POS.Web.Services.Audit;
+using POS.Web.Services.Common;
 using POS.Web.ViewModels;
+using System.Text.Json;
 
 namespace POS.Web.Controllers;
 
 [Authorize(Roles = "SuperAdmin,Admin")]
-public class UsersController(UserManager<ApplicationUser> userManager, RoleManager<IdentityRole> roleManager) : Controller
+public class UsersController(
+    UserManager<ApplicationUser> userManager,
+    RoleManager<IdentityRole> roleManager,
+    IAuditService audit) : Controller
 {
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(int page = 1)
     {
-        var users = userManager.Users.OrderBy(u => u.FullName).ToList();
-        var items = new List<UserListItemDto>();
-        foreach (var user in users)
+        var paged = await userManager.Users.OrderBy(u => u.FullName).ToPagedAsync(page);
+        var items = new List<UserListItemDto>(paged.Items.Count);
+        foreach (var user in paged.Items)
         {
             var roles = await userManager.GetRolesAsync(user);
             items.Add(new UserListItemDto(user.Id, user.FullName, user.Email, string.Join(", ", roles), user.IsSuspended));
         }
-        return View(items);
+        return View(new PagedResult<UserListItemDto>(items, paged.Page, paged.PageSize, paged.TotalCount));
     }
 
     [HttpGet]
@@ -63,6 +69,14 @@ public class UsersController(UserManager<ApplicationUser> userManager, RoleManag
         {
             await userManager.AddToRoleAsync(user, model.Role);
         }
+
+        await audit.LogAsync(
+            this.GetCurrentUserId(), "UserCreated", nameof(ApplicationUser), user.Id,
+            newValue: JsonSerializer.Serialize(new
+            {
+                user.FullName, user.Email, Role = model.Role, user.MaxDiscountPercent, user.CanDiscountToMinimumPrice,
+                user.CanOverrideMinimumPrice, AllowedPages = PageAccess.Parse(user.AllowedPages),
+            }));
 
         TempData["Success"] = "تم إضافة المستخدم بنجاح.";
         return RedirectToAction(nameof(Index));
@@ -110,6 +124,13 @@ public class UsersController(UserManager<ApplicationUser> userManager, RoleManag
             return NotFound();
         }
 
+        var previousRoles = await userManager.GetRolesAsync(user);
+        var oldValues = JsonSerializer.Serialize(new
+        {
+            user.FullName, user.Email, Roles = previousRoles, user.MaxDiscountPercent, user.CanDiscountToMinimumPrice,
+            user.CanOverrideMinimumPrice, AllowedPages = PageAccess.Parse(user.AllowedPages),
+        });
+
         user.FullName = model.FullName;
         user.MaxDiscountPercent = model.MaxDiscountPercent;
         user.CanDiscountToMinimumPrice = model.CanDiscountToMinimumPrice;
@@ -117,7 +138,7 @@ public class UsersController(UserManager<ApplicationUser> userManager, RoleManag
         user.AllowedPages = PageAccess.Serialize(model.AllowedPages);
         await userManager.UpdateAsync(user);
 
-        var currentRoles = await userManager.GetRolesAsync(user);
+        var currentRoles = previousRoles;
         if (!currentRoles.Contains(model.Role))
         {
             await userManager.RemoveFromRolesAsync(user, currentRoles);
@@ -126,6 +147,20 @@ public class UsersController(UserManager<ApplicationUser> userManager, RoleManag
                 await userManager.AddToRoleAsync(user, model.Role);
             }
         }
+
+        await audit.LogAsync(
+            this.GetCurrentUserId(), "UserUpdated", nameof(ApplicationUser), user.Id,
+            oldValue: oldValues,
+            newValue: JsonSerializer.Serialize(new
+            {
+                user.FullName,
+                user.Email,
+                Role = model.Role,
+                user.MaxDiscountPercent,
+                user.CanDiscountToMinimumPrice,
+                user.CanOverrideMinimumPrice,
+                AllowedPages = PageAccess.Parse(user.AllowedPages),
+            }));
 
         TempData["Success"] = "تم تحديث بيانات المستخدم.";
         return RedirectToAction(nameof(Index));
@@ -141,8 +176,15 @@ public class UsersController(UserManager<ApplicationUser> userManager, RoleManag
             return NotFound();
         }
 
+        var wasSuspended = user.IsSuspended;
         user.IsSuspended = !user.IsSuspended;
         await userManager.UpdateAsync(user);
+
+        await audit.LogAsync(
+            this.GetCurrentUserId(), user.IsSuspended ? "UserSuspended" : "UserReactivated", nameof(ApplicationUser), user.Id,
+            oldValue: JsonSerializer.Serialize(new { IsSuspended = wasSuspended }),
+            newValue: JsonSerializer.Serialize(new { user.IsSuspended }));
+
         TempData["Success"] = "تم تحديث حالة المستخدم.";
         return RedirectToAction(nameof(Index));
     }

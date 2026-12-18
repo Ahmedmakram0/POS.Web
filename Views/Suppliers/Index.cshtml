@@ -1,5 +1,6 @@
 @using POS.Web.Services.Purchasing
-@model List<SupplierListItemDto>
+@using POS.Web.ViewModels
+@model PagedResult<SupplierListItemDto>
 @{
     ViewData["Title"] = "الموردين";
 }
@@ -22,7 +23,11 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var supplier in Model)
+        @if (Model.Items.Count == 0)
+        {
+            <tr><td colspan="4" class="text-center text-muted py-3">لا توجد بيانات</td></tr>
+        }
+        @foreach (var supplier in Model.Items)
         {
             <tr>
                 <td><a asp-action="Details" asp-route-id="@supplier.Id">@supplier.Name</a></td>
@@ -45,3 +50,5 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_Pagination" model="new PaginationModel(Model.Page, Model.PageSize, Model.TotalCount)" />

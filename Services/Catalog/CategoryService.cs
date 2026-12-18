@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
 using POS.Web.Services.Common;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Catalog;
 
@@ -9,7 +10,14 @@ public class CategoryService(ApplicationDbContext db) : NamedEntityServiceBase<C
 {
     protected override DbSet<Category> Set => Db.Categories;
 
-    public async Task<List<CategoryListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null)
+    public async Task<List<CategoryListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null) =>
+        await BuildListQuery(includeInactive, search).ToListAsync();
+
+    public Task<PagedResult<CategoryListItemDto>> GetPagedForListAsync(
+        bool includeInactive = false, string? search = null, int page = 1, int pageSize = Paging.DefaultPageSize) =>
+        BuildListQuery(includeInactive, search).ToPagedAsync(page, pageSize);
+
+    private IQueryable<CategoryListItemDto> BuildListQuery(bool includeInactive, string? search)
     {
         var query = Db.Categories.AsQueryable();
 
@@ -23,10 +31,10 @@ public class CategoryService(ApplicationDbContext db) : NamedEntityServiceBase<C
             query = query.Where(c => c.Name.Contains(term));
         }
 
-        return await query
+        return query
             .OrderBy(c => c.Name)
-            .Select(c => new CategoryListItemDto(c.Id, c.Name, c.Status, c.Products.Count))
-            .ToListAsync();
+            .ThenBy(c => c.Id)
+            .Select(c => new CategoryListItemDto(c.Id, c.Name, c.Status, c.Products.Count));
     }
 
     public async Task<Category> CreateAsync(CreateCategoryRequest request)

@@ -31,7 +31,7 @@ public class PageAccessFilter(UserManager<ApplicationUser> userManager) : IAsync
             return;
         }
 
-        var user = await userManager.GetUserAsync(httpUser);
+        var user = CurrentUserCache.Get(context.HttpContext) ?? await userManager.GetUserAsync(httpUser);
         var allowed = PageAccess.Parse(user?.AllowedPages);
         if (!allowed.Contains(controller, StringComparer.OrdinalIgnoreCase))
         {

@@ -1,5 +1,7 @@
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.Services.Common;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Financial;
 
@@ -14,6 +16,7 @@ public interface IFinancialAccountService
     Task<decimal> GetBalanceAsync(FinancialAccountType type);
 
     Task<List<FinancialTransactionListItemDto>> GetTransactionsAsync(FinancialAccountType? type = null, DateTime? fromUtc = null, DateTime? toUtc = null);
+    Task<PagedResult<FinancialTransactionListItemDto>> GetTransactionsPagedAsync(FinancialAccountType? type = null, DateTime? fromUtc = null, DateTime? toUtc = null, int page = 1, int pageSize = Paging.DefaultPageSize);
 
     Task<FinancialTransaction> PostAsync(
         FinancialAccountType accountType,

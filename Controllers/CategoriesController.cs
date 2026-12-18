@@ -9,10 +9,10 @@ namespace POS.Web.Controllers;
 [Authorize]
 public class CategoriesController(ICategoryService categoryService) : Controller
 {
-    public async Task<IActionResult> Index(bool includeInactive = false)
+    public async Task<IActionResult> Index(bool includeInactive = false, int page = 1)
     {
         ViewData["IncludeInactive"] = includeInactive;
-        return View(await categoryService.GetAllForListAsync(includeInactive));
+        return View(await categoryService.GetPagedForListAsync(includeInactive, page: page));
     }
 
     [HttpGet]

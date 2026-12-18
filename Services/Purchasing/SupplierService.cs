@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
 using POS.Web.Services.Common;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Purchasing;
 
@@ -12,7 +13,14 @@ public class SupplierService(ApplicationDbContext db) : NamedEntityServiceBase<S
     protected override IQueryable<Supplier> ApplySearch(IQueryable<Supplier> query, string term) =>
         query.Where(s => s.Name.Contains(term) || (s.Phone != null && s.Phone.Contains(term)));
 
-    public async Task<List<SupplierListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null)
+    public async Task<List<SupplierListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null) =>
+        await BuildListQuery(includeInactive, search).ToListAsync();
+
+    public Task<PagedResult<SupplierListItemDto>> GetPagedForListAsync(
+        bool includeInactive = false, string? search = null, int page = 1, int pageSize = Paging.DefaultPageSize) =>
+        BuildListQuery(includeInactive, search).ToPagedAsync(page, pageSize);
+
+    private IQueryable<SupplierListItemDto> BuildListQuery(bool includeInactive, string? search)
     {
         var query = Db.Suppliers.AsQueryable();
 
@@ -26,10 +34,10 @@ public class SupplierService(ApplicationDbContext db) : NamedEntityServiceBase<S
             query = query.Where(s => s.Name.Contains(term) || (s.Phone != null && s.Phone.Contains(term)));
         }
 
-        return await query
+        return query
             .OrderBy(s => s.Name)
-            .Select(s => new SupplierListItemDto(s.Id, s.Name, s.Phone, s.Status))
-            .ToListAsync();
+            .ThenBy(s => s.Id)
+            .Select(s => new SupplierListItemDto(s.Id, s.Name, s.Phone, s.Status));
     }
 
     public async Task<Supplier> CreateAsync(CreateSupplierRequest request)

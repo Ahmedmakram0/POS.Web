@@ -1,18 +1,21 @@
 using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Enums;
+using POS.Web.Services.Common;
 using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Reporting;
 
-public class DashboardService(ApplicationDbContext db) : IDashboardService
+public class DashboardService(ApplicationDbContext db, IAppTime clock) : IDashboardService
 {
     public async Task<DashboardViewModel> GetDashboardAsync()
     {
-        var today = DateTime.UtcNow.Date;
-        var tomorrow = today.AddDays(1);
-        var trendStart = today.AddDays(-13);
-        var monthStart = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var localToday = clock.LocalToday;
+        var (today, tomorrow) = clock.GetUtcRange(localToday);
+        var trendStartLocal = localToday.AddDays(-13);
+        var (trendStart, _) = clock.GetUtcRange(trendStartLocal);
+        var monthStartLocal = new DateTime(localToday.Year, localToday.Month, 1);
+        var (monthStart, _) = clock.GetUtcRange(monthStartLocal);
 
         var todaySales = await db.Sales
             .Where(s => s.CreatedAt >= today && s.CreatedAt < tomorrow && s.Status == SaleStatus.Completed)
@@ -26,9 +29,9 @@ public class DashboardService(ApplicationDbContext db) : IDashboardService
             .Where(s => s.CreatedAt >= trendStart && s.CreatedAt < tomorrow && s.Status == SaleStatus.Completed)
             .Select(s => new { s.CreatedAt, s.Total })
             .ToListAsync();
-        var trendByDay = trendRows.GroupBy(s => DateOnly.FromDateTime(s.CreatedAt)).ToDictionary(g => g.Key, g => g.Sum(x => x.Total));
+        var trendByDay = trendRows.GroupBy(s => clock.ToLocalDate(s.CreatedAt)).ToDictionary(g => g.Key, g => g.Sum(x => x.Total));
         var salesTrend = Enumerable.Range(0, 14)
-            .Select(offset => DateOnly.FromDateTime(trendStart.AddDays(offset)))
+            .Select(offset => DateOnly.FromDateTime(trendStartLocal.AddDays(offset)))
             .Select(date => new DailySalesPoint(date, trendByDay.GetValueOrDefault(date)))
             .ToList();
 

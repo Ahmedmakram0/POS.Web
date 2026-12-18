@@ -1,5 +1,6 @@
 @using POS.Web.Services.Catalog
-@model List<ProductListItemDto>
+@using POS.Web.ViewModels
+@model PagedResult<ProductListItemDto>
 @{
     ViewData["Title"] = "المنتجات";
     var categories = (List<Category>)ViewData["Categories"]!;
@@ -66,7 +67,11 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var product in Model)
+        @if (Model.Items.Count == 0)
+        {
+            <tr><td colspan="9" class="text-center text-muted py-3">لا توجد بيانات</td></tr>
+        }
+        @foreach (var product in Model.Items)
         {
             <tr class="@(product.StockQuantity <= product.MinimumStockLevel ? "table-warning" : "")">
                 <td>
@@ -103,7 +108,10 @@
                 </td>
                 <td class="text-end">
                     <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@product.Id">تعديل</a>
-                    <a class="btn btn-sm btn-outline-info" asp-action="AdjustStock" asp-route-id="@product.Id">تعديل المخزون</a>
+                    @if (User.IsInRole("SuperAdmin") || User.IsInRole("Admin"))
+                    {
+                        <a class="btn btn-sm btn-outline-info" asp-action="AdjustStock" asp-route-id="@product.Id">تعديل المخزون</a>
+                    }
                     <partial name="_ToggleStatusButton" model="new ToggleStatusButtonModel(product.Id, product.Status)" />
                 </td>
             </tr>
@@ -111,3 +119,5 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_Pagination" model="new PaginationModel(Model.Page, Model.PageSize, Model.TotalCount)" />

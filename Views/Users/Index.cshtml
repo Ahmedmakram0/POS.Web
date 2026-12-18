@@ -1,4 +1,5 @@
-@model List<UserListItemDto>
+@using POS.Web.ViewModels
+@model PagedResult<UserListItemDto>
 @{
     ViewData["Title"] = "المستخدمون";
 }
@@ -20,7 +21,11 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var user in Model)
+        @if (Model.Items.Count == 0)
+        {
+            <tr><td colspan="5" class="text-center text-muted py-3">لا توجد بيانات</td></tr>
+        }
+        @foreach (var user in Model.Items)
         {
             <tr>
                 <td>@user.FullName</td>
@@ -49,3 +54,5 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_Pagination" model="new PaginationModel(Model.Page, Model.PageSize, Model.TotalCount)" />

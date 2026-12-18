@@ -76,6 +76,37 @@
     </div>
 </div>
 
+<div class="modal fade" id="approvalModal" tabindex="-1" aria-labelledby="approvalModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="approvalModalLabel">موافقة مدير مطلوبة</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning small" id="approvalViolations"></div>
+                <div class="mb-2">
+                    <label class="form-label" for="approvalEmail">البريد الإلكتروني للمدير</label>
+                    <input type="email" class="form-control" id="approvalEmail" autocomplete="off" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label" for="approvalPassword">كلمة مرور المدير</label>
+                    <input type="password" class="form-control" id="approvalPassword" autocomplete="off" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label" for="approvalReason">سبب الخصم</label>
+                    <input type="text" class="form-control" id="approvalReason" maxlength="500" />
+                </div>
+                <div class="alert alert-danger d-none mb-0" id="approvalError"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+                <button type="button" class="btn btn-primary" id="approvalConfirmBtn">اعتماد وإتمام البيع</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
 <script>
     const antiforgeryToken = document.querySelector('input[name="__RequestVerificationToken"]').value;
@@ -330,18 +361,70 @@
         document.getElementById('changeDisplay').textContent = change.toFixed(2);
     }
 
+    function showElementError(el, message) {
+        el.textContent = message;
+        el.classList.remove('d-none');
+    }
+
+    let pendingCheckoutPayload = null;
+    const approvalModalEl = document.getElementById('approvalModal');
+    const approvalModal = new bootstrap.Modal(approvalModalEl);
+    const approvalError = document.getElementById('approvalError');
+    const approvalViolations = document.getElementById('approvalViolations');
+
+    async function submitCheckout(payload, managerApproval, errorBox) {
+        const body = { ...payload };
+        if (managerApproval) {
+            body.managerApproval = managerApproval;
+        }
+
+        const res = await fetch('/Pos/Checkout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': antiforgeryToken },
+            body: JSON.stringify(body),
+        });
+
+        if (res.ok) {
+            const data = await res.json().catch(() => null);
+            if (!data || !data.saleId) {
+                // Session expired or was revoked (e.g. suspended user): the server redirected to login.
+                window.location.href = '/Account/Login';
+                return;
+            }
+            approvalModal.hide();
+            window.open(`/Sales/Receipt/${data.saleId}`, '_blank');
+            window.location.href = `/Sales/Details/${data.saleId}`;
+            return;
+        }
+
+        const data = await res.json().catch(() => ({ message: 'حدث خطأ غير متوقع.' }));
+
+        if (data.requiresApproval && Array.isArray(data.violations)) {
+            pendingCheckoutPayload = payload;
+            approvalViolations.replaceChildren(...data.violations.map(v => {
+                const row = document.createElement('div');
+                row.textContent = '• ' + v.message;
+                return row;
+            }));
+            approvalError.classList.add('d-none');
+            document.getElementById('approvalPassword').value = '';
+            approvalModal.show();
+            return;
+        }
+
+        if (approvalModalEl.classList.contains('show')) {
+            showElementError(approvalError, data.message || 'حدث خطأ غير متوقع.');
+        } else {
+            showElementError(errorBox, data.message || 'حدث خطأ غير متوقع.');
+        }
+    }
+
     document.getElementById('checkoutBtn').addEventListener('click', async () => {
         const errorBox = document.getElementById('checkoutError');
         errorBox.classList.add('d-none');
 
         if (cart.length === 0) {
-            errorBox.textContent = 'أضف صنفاً واحداً على الأقل.';
-            errorBox.classList.remove('d-none');
-            return;
-        }
-
-        const belowMinLine = cart.find(l => computeFinalPrice(l) < l.minPrice);
-        if (belowMinLine && !confirm(`صنف "${belowMinLine.name}" بسعر أقل من الحد الأدنى. هل تريد المتابعة؟`)) {
+            showElementError(errorBox, 'أضف صنفاً واحداً على الأقل.');
             return;
         }
 
@@ -357,21 +440,26 @@
             payments: payments.filter(p => p.amount > 0).map(p => ({ method: p.method, amount: p.amount })),
         };
 
-        const res = await fetch('/Pos/Checkout', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': antiforgeryToken },
-            body: JSON.stringify(payload),
-        });
+        await submitCheckout(payload, null, errorBox);
+    });
 
-        if (res.ok) {
-            const data = await res.json();
-            window.open(`/Sales/Receipt/${data.saleId}`, '_blank');
-            window.location.href = `/Sales/Details/${data.saleId}`;
-        } else {
-            const data = await res.json().catch(() => ({ message: 'حدث خطأ غير متوقع.' }));
-            errorBox.textContent = data.message || 'حدث خطأ غير متوقع.';
-            errorBox.classList.remove('d-none');
+    document.getElementById('approvalConfirmBtn').addEventListener('click', async () => {
+        if (!pendingCheckoutPayload) return;
+
+        const email = document.getElementById('approvalEmail').value.trim();
+        const password = document.getElementById('approvalPassword').value;
+        const reason = document.getElementById('approvalReason').value.trim();
+
+        if (!email || !password || !reason) {
+            showElementError(approvalError, 'الرجاء إدخال بريد وكلمة مرور المدير وسبب الخصم.');
+            return;
         }
+
+        const errorBox = document.getElementById('checkoutError');
+        errorBox.classList.add('d-none');
+        approvalError.classList.add('d-none');
+
+        await submitCheckout(pendingCheckoutPayload, { email, password, reason }, errorBox);
     });
 
     renderPayments();

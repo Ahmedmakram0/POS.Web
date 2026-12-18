@@ -9,7 +9,7 @@
     List<string> allowedPages = [];
     if (SignInManager.IsSignedIn(User) && !isAdmin)
     {
-        var currentUser = await UserManager.GetUserAsync(User);
+        var currentUser = CurrentUserCache.Get(Context) ?? await UserManager.GetUserAsync(User);
         allowedPages = PageAccess.Parse(currentUser?.AllowedPages);
     }
     bool CanOpen(string controller) => isAdmin || allowedPages.Contains(controller);

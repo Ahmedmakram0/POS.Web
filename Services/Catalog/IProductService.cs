@@ -1,5 +1,7 @@
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.Services.Common;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Catalog;
 
@@ -29,6 +31,7 @@ public interface IProductService
 {
     Task<List<Product>> GetAllAsync(ProductFilter? filter = null);
     Task<List<ProductListItemDto>> GetAllForListAsync(ProductFilter? filter = null);
+    Task<PagedResult<ProductListItemDto>> GetPagedForListAsync(ProductFilter? filter = null, int page = 1, int pageSize = Paging.DefaultPageSize);
     Task<Product?> GetByIdAsync(int id);
     Task<Product?> GetByBarcodeAsync(string barcode);
 
@@ -36,14 +39,14 @@ public interface IProductService
 
     Task<Product> UpdateDetailsAsync(
         int id, string barcode, string? sku, string name, int categoryId, int? supplierId, int minimumStockLevel,
-        int? storeId = null, string? location = null);
+        string changedByUserId, int? storeId = null, string? location = null);
 
     /// <summary>Updates pricing and records a closed-out entry in the product's price history.</summary>
     Task<Product> UpdatePricingAsync(
         int id, decimal costPrice, decimal sellingPrice, decimal minimumSellingPrice,
         string changedByUserId, string? changeReason = null);
 
-    Task SetStatusAsync(int id, EntityStatus status);
+    Task SetStatusAsync(int id, EntityStatus status, string? changedByUserId = null);
 
     Task<Product> UpdateImageAsync(int id, string? imageUrl, string? imagePublicId);
 

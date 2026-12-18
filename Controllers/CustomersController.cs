@@ -11,14 +11,14 @@ namespace POS.Web.Controllers;
 public class CustomersController(ICustomerService customerService) : Controller
 {
 
-    public async Task<IActionResult> Index(string? search, bool includeInactive = false)
+    public async Task<IActionResult> Index(string? search, bool includeInactive = false, int page = 1)
     {
         ViewData["Search"] = search;
         ViewData["IncludeInactive"] = includeInactive;
-        return View(await customerService.GetAllForListAsync(includeInactive, search));
+        return View(await customerService.GetPagedForListAsync(includeInactive, search, page));
     }
 
-    public async Task<IActionResult> Details(int id)
+    public async Task<IActionResult> Details(int id, int page = 1)
     {
         var customer = await customerService.GetByIdAsync(id);
         if (customer is null)
@@ -27,7 +27,7 @@ public class CustomersController(ICustomerService customerService) : Controller
         }
 
         ViewData["Balance"] = await customerService.GetBalanceAsync(id);
-        ViewData["History"] = await customerService.GetCreditHistoryAsync(id);
+        ViewData["History"] = await customerService.GetCreditHistoryPagedAsync(id, page);
         return View(customer);
     }
 
@@ -88,6 +88,7 @@ public class CustomersController(ICustomerService customerService) : Controller
     }
 
     [HttpGet]
+    [Authorize(Roles = "SuperAdmin,Admin")]
     public async Task<IActionResult> RecordPayment(int id)
     {
         var customer = await customerService.GetByIdAsync(id);
@@ -103,6 +104,7 @@ public class CustomersController(ICustomerService customerService) : Controller
     }
 
     [HttpPost]
+    [Authorize(Roles = "SuperAdmin,Admin")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> RecordPayment(CustomerPaymentFormViewModel model)
     {

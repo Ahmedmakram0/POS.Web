@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
 using POS.Web.Models.Identity;
+using POS.Web.Services.Common;
 using POS.Web.Services.Sales;
 using POS.Web.ViewModels;
 using POS.Web.Authorization;
@@ -12,16 +13,16 @@ using POS.Web.Authorization;
 namespace POS.Web.Controllers;
 
 [Authorize]
-public class SalesController(ISaleService saleService, ApplicationDbContext db, UserManager<ApplicationUser> userManager) : Controller
+public class SalesController(ISaleService saleService, ApplicationDbContext db, UserManager<ApplicationUser> userManager, IAppTime clock) : Controller
 {
 
-    public async Task<IActionResult> Index(DateTime? from, DateTime? to)
+    public async Task<IActionResult> Index(DateTime? from, DateTime? to, int page = 1)
     {
-        var fromUtc = from?.Date.ToUniversalTime();
-        var toUtc = to?.Date.AddDays(1).ToUniversalTime();
+        var fromUtc = from.HasValue ? clock.GetUtcRange(from.Value.Date).StartUtc : (DateTime?)null;
+        var toUtc = to.HasValue ? clock.GetUtcRange(to.Value.Date).EndUtc.AddTicks(-1) : (DateTime?)null;
         ViewData["From"] = from?.ToString("yyyy-MM-dd");
         ViewData["To"] = to?.ToString("yyyy-MM-dd");
-        return View(await saleService.GetAllForListAsync(fromUtc, toUtc));
+        return View(await saleService.GetPagedForListAsync(fromUtc, toUtc, page));
     }
 
     public async Task<IActionResult> Details(int id)
@@ -48,6 +49,7 @@ public class SalesController(ISaleService saleService, ApplicationDbContext db, 
     }
 
     [HttpGet]
+    [Authorize(Roles = "SuperAdmin,Admin")]
     public async Task<IActionResult> Void(int id)
     {
         var sale = await saleService.GetByIdAsync(id);
@@ -60,6 +62,7 @@ public class SalesController(ISaleService saleService, ApplicationDbContext db, 
     }
 
     [HttpPost]
+    [Authorize(Roles = "SuperAdmin,Admin")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Void(SaleVoidFormViewModel model)
     {

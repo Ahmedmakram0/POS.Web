@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using POS.Web.Authorization;
 using POS.Web.Models.Enums;
 using POS.Web.Services.Catalog;
+using POS.Web.Services.Common;
 using POS.Web.Services.Media;
 using POS.Web.Services.Purchasing;
 using POS.Web.ViewModels;
@@ -16,7 +17,7 @@ public class ProductsController(
     : Controller
 {
 
-    public async Task<IActionResult> Index(string? search, int? categoryId, int? storeId, bool includeInactive = false, bool onlyLowStock = false)
+    public async Task<IActionResult> Index(string? search, int? categoryId, int? storeId, bool includeInactive = false, bool onlyLowStock = false, int page = 1)
     {
         var filter = new ProductFilter(search, categoryId, includeInactive, onlyLowStock, storeId);
         ViewData["Search"] = search;
@@ -26,10 +27,10 @@ public class ProductsController(
         ViewData["OnlyLowStock"] = onlyLowStock;
         ViewData["Categories"] = await categoryService.GetAllAsync(includeInactive: true);
         ViewData["Stores"] = await storeService.GetAllAsync(includeInactive: true);
-        return View(await productService.GetAllForListAsync(filter));
+        return View(await productService.GetPagedForListAsync(filter, page));
     }
 
-    public async Task<IActionResult> Details(int id)
+    public async Task<IActionResult> Details(int id, int page = 1)
     {
         var product = await productService.GetByIdAsync(id);
         if (product is null)
@@ -37,7 +38,7 @@ public class ProductsController(
             return NotFound();
         }
 
-        ViewData["Movements"] = await inventoryService.GetMovementsForProductAsync(id);
+        ViewData["Movements"] = await inventoryService.GetMovementsForProductPagedAsync(id, page);
         return View(product);
     }
 
@@ -65,6 +66,13 @@ public class ProductsController(
             string? imagePublicId = null;
             if (model.ImageFile is { Length: > 0 } imageFile)
             {
+                if (!ImageFileValidator.TryValidate(imageFile, out var imageError))
+                {
+                    ModelState.AddModelError(nameof(model.ImageFile), imageError!);
+                    await PopulateFormLookupsAsync(model);
+                    return View(model);
+                }
+
                 await using var stream = imageFile.OpenReadStream();
                 var uploaded = await productImageService.UploadAsync(stream, imageFile.FileName);
                 imageUrl = uploaded.Url;
@@ -127,11 +135,18 @@ public class ProductsController(
             return View(model);
         }
 
+        if (model.ImageFile is { Length: > 0 } newImage && !ImageFileValidator.TryValidate(newImage, out var imageError))
+        {
+            ModelState.AddModelError(nameof(model.ImageFile), imageError!);
+            await PopulateFormLookupsAsync(model);
+            return View(model);
+        }
+
         try
         {
             await productService.UpdateDetailsAsync(
                 id, model.Barcode, model.SKU, model.Name, model.CategoryId, model.SupplierId, model.MinimumStockLevel,
-                model.StoreId, model.Location);
+                this.GetCurrentUserId(), model.StoreId, model.Location);
             await productService.UpdatePricingAsync(id, model.CostPrice, model.SellingPrice, model.MinimumSellingPrice, this.GetCurrentUserId(), "تعديل يدوي");
 
             if (model.ImageFile is { Length: > 0 } imageFile)
@@ -266,12 +281,13 @@ public class ProductsController(
     public async Task<IActionResult> ToggleStatus(int id, EntityStatus currentStatus)
     {
         var newStatus = currentStatus == EntityStatus.Active ? EntityStatus.Inactive : EntityStatus.Active;
-        await productService.SetStatusAsync(id, newStatus);
+        await productService.SetStatusAsync(id, newStatus, this.GetCurrentUserId());
         TempData["Success"] = "تم تحديث حالة المنتج.";
         return RedirectToAction(nameof(Index));
     }
 
     [HttpGet]
+    [Authorize(Roles = "SuperAdmin,Admin")]
     public async Task<IActionResult> AdjustStock(int id)
     {
         var product = await productService.GetByIdAsync(id);
@@ -284,6 +300,7 @@ public class ProductsController(
     }
 
     [HttpPost]
+    [Authorize(Roles = "SuperAdmin,Admin")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AdjustStock(StockAdjustmentFormViewModel model)
     {

@@ -2,10 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.Services.Audit;
+using POS.Web.Services.Common;
+using POS.Web.ViewModels;
+using System.Text.Json;
 
 namespace POS.Web.Services.Catalog;
 
-public class ProductService(ApplicationDbContext db) : IProductService
+public class ProductService(ApplicationDbContext db, IAuditService audit) : IProductService
 {
     public async Task<List<Product>> GetAllAsync(ProductFilter? filter = null)
     {
@@ -13,16 +17,20 @@ public class ProductService(ApplicationDbContext db) : IProductService
         return await query.OrderBy(p => p.Name).ToListAsync();
     }
 
-    public async Task<List<ProductListItemDto>> GetAllForListAsync(ProductFilter? filter = null)
-    {
-        var query = ApplyFilter(db.Products, filter);
-        return await query
+    public async Task<List<ProductListItemDto>> GetAllForListAsync(ProductFilter? filter = null) =>
+        await BuildListQuery(filter).ToListAsync();
+
+    public Task<PagedResult<ProductListItemDto>> GetPagedForListAsync(
+        ProductFilter? filter = null, int page = 1, int pageSize = Paging.DefaultPageSize) =>
+        BuildListQuery(filter).ToPagedAsync(page, pageSize);
+
+    private IQueryable<ProductListItemDto> BuildListQuery(ProductFilter? filter) =>
+        ApplyFilter(db.Products, filter)
             .OrderBy(p => p.Name)
+            .ThenBy(p => p.Id)
             .Select(p => new ProductListItemDto(
                 p.Id, p.Barcode, p.Name, p.Category!.Name, p.Store!.Name, p.Location,
-                p.SellingPrice, p.StockQuantity, p.MinimumStockLevel, p.Status, p.ImageUrl))
-            .ToListAsync();
-    }
+                p.SellingPrice, p.StockQuantity, p.MinimumStockLevel, p.Status, p.ImageUrl));
 
     private static IQueryable<Product> ApplyFilter(IQueryable<Product> query, ProductFilter? filter)
     {
@@ -119,12 +127,21 @@ public class ProductService(ApplicationDbContext db) : IProductService
         }
 
         await db.SaveChangesAsync();
+
+        await audit.LogAsync(
+            createdByUserId, "ProductCreated", nameof(Product), product.Id.ToString(),
+            newValue: JsonSerializer.Serialize(new
+            {
+                product.Barcode, product.Name, product.CategoryId, product.SupplierId, product.StoreId,
+                product.CostPrice, product.SellingPrice, product.MinimumSellingPrice, product.StockQuantity, product.MinimumStockLevel,
+            }));
+
         return product;
     }
 
     public async Task<Product> UpdateDetailsAsync(
         int id, string barcode, string? sku, string name, int categoryId, int? supplierId, int minimumStockLevel,
-        int? storeId = null, string? location = null)
+        string changedByUserId, int? storeId = null, string? location = null)
     {
         var product = await db.Products.FirstOrDefaultAsync(p => p.Id == id)
             ?? throw new KeyNotFoundException($"Product {id} not found.");
@@ -133,6 +150,12 @@ public class ProductService(ApplicationDbContext db) : IProductService
         {
             throw new InvalidOperationException($"Barcode '{barcode}' is already in use.");
         }
+
+        var oldValues = JsonSerializer.Serialize(new
+        {
+            product.Barcode, product.SKU, product.Name, product.CategoryId, product.SupplierId, product.MinimumStockLevel,
+            product.StoreId, product.Location,
+        });
 
         product.Barcode = barcode;
         product.SKU = sku;
@@ -145,6 +168,15 @@ public class ProductService(ApplicationDbContext db) : IProductService
         product.UpdatedAt = DateTime.UtcNow;
 
         await db.SaveChangesAsync();
+
+        await audit.LogAsync(
+            changedByUserId, "ProductUpdated", nameof(Product), id.ToString(),
+            oldValue: oldValues,
+            newValue: JsonSerializer.Serialize(new
+            {
+                product.Barcode, product.SKU, product.Name, product.CategoryId, product.SupplierId, product.MinimumStockLevel,
+                product.StoreId, product.Location,
+            }));
         return product;
     }
 
@@ -161,6 +193,7 @@ public class ProductService(ApplicationDbContext db) : IProductService
         }
 
         var now = DateTime.UtcNow;
+        var oldPrices = JsonSerializer.Serialize(new { product.CostPrice, product.SellingPrice, product.MinimumSellingPrice });
 
         var openHistoryEntry = await db.ProductPriceHistories
             .Where(h => h.ProductId == id && h.EffectiveTo == null)
@@ -188,17 +221,31 @@ public class ProductService(ApplicationDbContext db) : IProductService
         });
 
         await db.SaveChangesAsync();
+
+        await audit.LogAsync(
+            changedByUserId, "ProductPricingUpdated", nameof(Product), id.ToString(),
+            oldValue: oldPrices,
+            newValue: JsonSerializer.Serialize(new
+            {
+                product.CostPrice, product.SellingPrice, product.MinimumSellingPrice, Reason = changeReason,
+            }));
         return product;
     }
 
-    public async Task SetStatusAsync(int id, EntityStatus status)
+    public async Task SetStatusAsync(int id, EntityStatus status, string? changedByUserId = null)
     {
         var product = await db.Products.FirstOrDefaultAsync(p => p.Id == id)
             ?? throw new KeyNotFoundException($"Product {id} not found.");
 
+        var oldStatus = product.Status;
         product.Status = status;
         product.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
+
+        await audit.LogAsync(
+            changedByUserId ?? "system", "ProductStatusChanged", nameof(Product), id.ToString(),
+            oldValue: JsonSerializer.Serialize(new { Status = oldStatus.ToString() }),
+            newValue: JsonSerializer.Serialize(new { Status = status.ToString() }));
     }
 
     public async Task<Product> UpdateImageAsync(int id, string? imageUrl, string? imagePublicId)

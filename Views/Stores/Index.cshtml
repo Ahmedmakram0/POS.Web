@@ -1,5 +1,6 @@
 @using POS.Web.Services.Catalog
-@model List<StoreListItemDto>
+@using POS.Web.ViewModels
+@model PagedResult<StoreListItemDto>
 @{
     ViewData["Title"] = "الفروع";
     var includeInactive = (bool)ViewData["IncludeInactive"]!;
@@ -33,7 +34,11 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var store in Model)
+        @if (Model.Items.Count == 0)
+        {
+            <tr><td colspan="6" class="text-center text-muted py-3">لا توجد بيانات</td></tr>
+        }
+        @foreach (var store in Model.Items)
         {
             <tr>
                 <td>@store.Name</td>
@@ -59,3 +64,5 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_Pagination" model="new PaginationModel(Model.Page, Model.PageSize, Model.TotalCount)" />

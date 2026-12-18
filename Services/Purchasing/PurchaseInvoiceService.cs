@@ -2,12 +2,21 @@ using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.Services.Audit;
 using POS.Web.Services.Catalog;
+using POS.Web.Services.Common;
 using POS.Web.Services.Financial;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Purchasing;
 
-public class PurchaseInvoiceService(ApplicationDbContext db, IInventoryService inventory, IFinancialAccountService financial)
+public class PurchaseInvoiceService(
+    ApplicationDbContext db,
+    IInventoryService inventory,
+    IFinancialAccountService financial,
+    IAppTime clock,
+    IDocumentNumberService documentNumbers,
+    IAuditService audit)
     : IPurchaseInvoiceService
 {
     public async Task<List<PurchaseInvoice>> GetAllAsync(int? supplierId = null, PurchaseInvoiceStatus? status = null)
@@ -27,7 +36,14 @@ public class PurchaseInvoiceService(ApplicationDbContext db, IInventoryService i
         return await query.OrderByDescending(p => p.CreatedAt).ToListAsync();
     }
 
-    public async Task<List<PurchaseInvoiceListItemDto>> GetAllForListAsync(int? supplierId = null, PurchaseInvoiceStatus? status = null)
+    public async Task<List<PurchaseInvoiceListItemDto>> GetAllForListAsync(int? supplierId = null, PurchaseInvoiceStatus? status = null) =>
+        await BuildListQuery(supplierId, status).ToListAsync();
+
+    public Task<PagedResult<PurchaseInvoiceListItemDto>> GetPagedForListAsync(
+        int? supplierId = null, PurchaseInvoiceStatus? status = null, int page = 1, int pageSize = Paging.DefaultPageSize) =>
+        BuildListQuery(supplierId, status).ToPagedAsync(page, pageSize);
+
+    private IQueryable<PurchaseInvoiceListItemDto> BuildListQuery(int? supplierId, PurchaseInvoiceStatus? status)
     {
         var query = db.PurchaseInvoices.AsQueryable();
 
@@ -40,12 +56,12 @@ public class PurchaseInvoiceService(ApplicationDbContext db, IInventoryService i
             query = query.Where(p => p.Status == s);
         }
 
-        return await query
+        return query
             .OrderByDescending(p => p.CreatedAt)
+            .ThenByDescending(p => p.Id)
             .Select(p => new PurchaseInvoiceListItemDto(
                 p.Id, p.InvoiceNumber, p.SupplierInvoiceReference, p.Supplier!.Name,
-                p.CreatedAt, p.Total, p.AmountPaid, p.OutstandingAmount, p.Status))
-            .ToListAsync();
+                p.CreatedAt, p.Total, p.AmountPaid, p.OutstandingAmount, p.Status));
     }
 
     public Task<PurchaseInvoice?> GetByIdAsync(int id) =>
@@ -71,9 +87,7 @@ public class PurchaseInvoiceService(ApplicationDbContext db, IInventoryService i
 
         using var dbTransaction = await db.Database.BeginTransactionAsync();
 
-        var today = DateTime.UtcNow.Date;
-        var todaysCount = await db.PurchaseInvoices.CountAsync(p => p.CreatedAt >= today);
-        var invoiceNumber = $"P-{today:yyyyMMdd}-{todaysCount + 1:0000}";
+        var invoiceNumber = await documentNumbers.NextAsync("P", clock.LocalDateStamp);
 
         var invoice = new PurchaseInvoice
         {
@@ -144,6 +158,11 @@ public class PurchaseInvoiceService(ApplicationDbContext db, IInventoryService i
         }
 
         await dbTransaction.CommitAsync();
+
+        await audit.LogAsync(
+            createdByUserId, "PurchaseInvoiceCreated", nameof(PurchaseInvoice), invoice.Id.ToString(),
+            newValue: System.Text.Json.JsonSerializer.Serialize(new { invoice.InvoiceNumber, invoice.SupplierId, invoice.Total, invoice.AmountPaid, invoice.OutstandingAmount }));
+
         return invoice;
     }
 
@@ -192,6 +211,11 @@ public class PurchaseInvoiceService(ApplicationDbContext db, IInventoryService i
             amount, paidByUserId, $"PurchaseInvoice#{invoice.Id}");
 
         await dbTransaction.CommitAsync();
+
+        await audit.LogAsync(
+            paidByUserId, "SupplierPaymentRecorded", nameof(SupplierPayment), payment.Id.ToString(),
+            newValue: System.Text.Json.JsonSerializer.Serialize(new { invoice.InvoiceNumber, payment.SupplierId, payment.Amount, Method = method.ToString(), invoice.OutstandingAmount }));
+
         return payment;
     }
 }

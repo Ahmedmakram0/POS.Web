@@ -1,9 +1,10 @@
 @using POS.Web.Services.Purchasing
+@using POS.Web.ViewModels
 @model Supplier
 @{
     ViewData["Title"] = Model.Name;
     var outstanding = (decimal)ViewData["OutstandingBalance"]!;
-    var invoices = (List<PurchaseInvoiceListItemDto>)ViewData["Invoices"]!;
+    var invoices = (PagedResult<PurchaseInvoiceListItemDto>)ViewData["Invoices"]!;
 }
 
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -40,7 +41,11 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var invoice in invoices)
+        @if (invoices.Items.Count == 0)
+        {
+            <tr><td colspan="7" class="text-center text-muted py-3">لا توجد بيانات</td></tr>
+        }
+        @foreach (var invoice in invoices.Items)
         {
             <tr>
                 <td><a asp-controller="Purchases" asp-action="Details" asp-route-id="@invoice.Id">@invoice.InvoiceNumber</a></td>
@@ -57,3 +62,5 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_Pagination" model="new PaginationModel(invoices.Page, invoices.PageSize, invoices.TotalCount)" />

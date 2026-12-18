@@ -1,5 +1,7 @@
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.Services.Common;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Catalog;
 
@@ -11,6 +13,7 @@ public interface IStoreService
 {
     Task<List<Store>> GetAllAsync(bool includeInactive = false, string? search = null);
     Task<List<StoreListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null);
+    Task<PagedResult<StoreListItemDto>> GetPagedForListAsync(bool includeInactive = false, string? search = null, int page = 1, int pageSize = Paging.DefaultPageSize);
     Task<Store?> GetByIdAsync(int id);
     Task<Store> CreateAsync(CreateStoreRequest request);
     Task<Store> UpdateAsync(int id, UpdateStoreRequest request);

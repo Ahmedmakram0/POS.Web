@@ -7,7 +7,7 @@
     <h2>فاتورة @Model.InvoiceNumber</h2>
     <div>
         <a class="btn btn-outline-dark" asp-action="Receipt" asp-route-id="@Model.Id" target="_blank">طباعة الفاتورة</a>
-        @if (Model.Status == SaleStatus.Completed)
+        @if (Model.Status == SaleStatus.Completed && (User.IsInRole("SuperAdmin") || User.IsInRole("Admin")))
         {
             <a class="btn btn-outline-danger" asp-action="Void" asp-route-id="@Model.Id">إلغاء الفاتورة</a>
         }

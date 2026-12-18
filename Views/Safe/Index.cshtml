@@ -1,5 +1,6 @@
 @using POS.Web.Services.Financial
-@model List<FinancialTransactionListItemDto>
+@using POS.Web.ViewModels
+@model PagedResult<FinancialTransactionListItemDto>
 @{
     ViewData["Title"] = "الخزينة";
     var accounts = (List<FinancialAccount>)ViewData["Accounts"]!;
@@ -8,8 +9,11 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h2>الخزينة والحسابات المالية</h2>
     <div>
-        <a class="btn btn-success" asp-action="Deposit">إيداع</a>
-        <a class="btn btn-outline-danger" asp-action="Withdraw">سحب</a>
+        @if (User.IsInRole("SuperAdmin") || User.IsInRole("Admin"))
+        {
+            <a class="btn btn-success" asp-action="Deposit">إيداع</a>
+            <a class="btn btn-outline-danger" asp-action="Withdraw">سحب</a>
+        }
     </div>
 </div>
 
@@ -62,7 +66,11 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var t in Model)
+        @if (Model.Items.Count == 0)
+        {
+            <tr><td colspan="7" class="text-center text-muted py-3">لا توجد بيانات</td></tr>
+        }
+        @foreach (var t in Model.Items)
         {
             <tr>
                 <td>@t.CreatedAt.ToLocalTime().ToString("g")</td>
@@ -79,3 +87,5 @@
     </tbody>
 </table>
 </div>
+
+<partial name="_Pagination" model="new PaginationModel(Model.Page, Model.PageSize, Model.TotalCount)" />

@@ -2,12 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.Services.Audit;
 using POS.Web.Services.Common;
 using POS.Web.Services.Financial;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Customers;
 
-public class CustomerService(ApplicationDbContext db, IFinancialAccountService financial)
+public class CustomerService(ApplicationDbContext db, IFinancialAccountService financial, IAuditService audit)
     : NamedEntityServiceBase<Customer>(db), ICustomerService
 {
     protected override DbSet<Customer> Set => Db.Customers;
@@ -15,7 +17,14 @@ public class CustomerService(ApplicationDbContext db, IFinancialAccountService f
     protected override IQueryable<Customer> ApplySearch(IQueryable<Customer> query, string term) =>
         query.Where(c => c.Name.Contains(term) || (c.Phone != null && c.Phone.Contains(term)));
 
-    public async Task<List<CustomerListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null)
+    public async Task<List<CustomerListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null) =>
+        await BuildListQuery(includeInactive, search).ToListAsync();
+
+    public Task<PagedResult<CustomerListItemDto>> GetPagedForListAsync(
+        bool includeInactive = false, string? search = null, int page = 1, int pageSize = Paging.DefaultPageSize) =>
+        BuildListQuery(includeInactive, search).ToPagedAsync(page, pageSize);
+
+    private IQueryable<CustomerListItemDto> BuildListQuery(bool includeInactive, string? search)
     {
         var query = Db.Customers.AsQueryable();
 
@@ -29,10 +38,10 @@ public class CustomerService(ApplicationDbContext db, IFinancialAccountService f
             query = query.Where(c => c.Name.Contains(term) || (c.Phone != null && c.Phone.Contains(term)));
         }
 
-        return await query
+        return query
             .OrderBy(c => c.Name)
-            .Select(c => new CustomerListItemDto(c.Id, c.Name, c.Phone, c.Status))
-            .ToListAsync();
+            .ThenBy(c => c.Id)
+            .Select(c => new CustomerListItemDto(c.Id, c.Name, c.Phone, c.Status));
     }
 
     public async Task<Customer> CreateAsync(CreateCustomerRequest request)
@@ -71,6 +80,14 @@ public class CustomerService(ApplicationDbContext db, IFinancialAccountService f
             .OrderByDescending(t => t.CreatedAt)
             .ToListAsync();
 
+    public Task<PagedResult<CustomerCreditTransaction>> GetCreditHistoryPagedAsync(
+        int customerId, int page = 1, int pageSize = Paging.DefaultPageSize) =>
+        Db.CustomerCreditTransactions
+            .Where(t => t.CustomerId == customerId)
+            .OrderByDescending(t => t.CreatedAt)
+            .ThenByDescending(t => t.Id)
+            .ToPagedAsync(page, pageSize);
+
     public async Task<CustomerCreditTransaction> RecordPaymentAsync(int customerId, decimal amount, PaymentMethod method, string recordedByUserId)
     {
         if (amount <= 0)
@@ -86,9 +103,10 @@ public class CustomerService(ApplicationDbContext db, IFinancialAccountService f
             throw new KeyNotFoundException($"Customer {customerId} not found.");
         }
 
-        var currentBalance = await GetBalanceAsync(customerId);
-
         using var dbTransaction = await Db.Database.BeginTransactionAsync();
+
+        await CustomerLedger.LockCustomerAsync(Db, customerId);
+        var currentBalance = await GetBalanceAsync(customerId);
 
         var creditTransaction = new CustomerCreditTransaction
         {
@@ -111,6 +129,12 @@ public class CustomerService(ApplicationDbContext db, IFinancialAccountService f
         await financial.PostAsync(FinancialAccountType.CustomerReceivables, transactionType, TransactionDirection.Out, amount, recordedByUserId, reference);
 
         await dbTransaction.CommitAsync();
+
+        await audit.LogAsync(
+            recordedByUserId, "CustomerPaymentRecorded", nameof(Customer), customerId.ToString(),
+            oldValue: "{\"Balance\":" + currentBalance.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}",
+            newValue: System.Text.Json.JsonSerializer.Serialize(new { Balance = creditTransaction.BalanceAfter, Amount = amount, Method = method.ToString(), Reference = reference }));
+
         return creditTransaction;
     }
 }

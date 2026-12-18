@@ -1,5 +1,7 @@
 using POS.Web.Models.Entities;
 using POS.Web.Models.Enums;
+using POS.Web.Services.Common;
+using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Purchasing;
 
@@ -20,6 +22,7 @@ public interface IPurchaseInvoiceService
 {
     Task<List<PurchaseInvoice>> GetAllAsync(int? supplierId = null, PurchaseInvoiceStatus? status = null);
     Task<List<PurchaseInvoiceListItemDto>> GetAllForListAsync(int? supplierId = null, PurchaseInvoiceStatus? status = null);
+    Task<PagedResult<PurchaseInvoiceListItemDto>> GetPagedForListAsync(int? supplierId = null, PurchaseInvoiceStatus? status = null, int page = 1, int pageSize = Paging.DefaultPageSize);
     Task<PurchaseInvoice?> GetByIdAsync(int id);
 
     /// <summary>Creates the invoice, receives stock for every line, updates product cost prices, and posts any immediate payment.</summary>

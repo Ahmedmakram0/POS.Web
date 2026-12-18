@@ -1,13 +1,16 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using CloudinaryDotNet;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.EntityFrameworkCore;
 using POS.Web.Authorization;
 using POS.Web.Data;
 using POS.Web.Models.Identity;
+using POS.Web.Services.Audit;
 using POS.Web.Services.Catalog;
+using POS.Web.Services.Common;
 using POS.Web.Services.Customers;
 using POS.Web.Services.Financial;
 using POS.Web.Services.Media;
@@ -40,12 +43,39 @@ builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Account/Login";
     options.AccessDeniedPath = "/Account/AccessDenied";
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        // Keep the framework's periodic security-stamp check (signs out users whose
+        // password/security stamp changed since the cookie was issued).
+        await SecurityStampValidator.ValidatePrincipalAsync(context);
+        if (context.Principal?.Identity?.IsAuthenticated != true)
+        {
+            return;
+        }
+
+        // Reject the cookie immediately when the account is suspended or deleted, instead of
+        // waiting for the cookie to expire or the user to sign out.
+        var userManager = context.HttpContext.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await userManager.GetUserAsync(context.Principal);
+        if (user is null || user.IsSuspended)
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+            return;
+        }
+
+        CurrentUserCache.Set(context.HttpContext, user);
+    };
 });
 
 builder.Services.AddAuthorization();
 
 builder.Services.AddAntiforgery(options => options.HeaderName = "X-CSRF-TOKEN");
 
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<IAppTime, AppTime>();
+builder.Services.AddScoped<IDocumentNumberService, DocumentNumberService>();
+builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddScoped<IFinancialAccountService, FinancialAccountService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IStoreService, StoreService>();

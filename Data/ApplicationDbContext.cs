@@ -38,6 +38,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<BusinessDay> BusinessDays => Set<BusinessDay>();
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<DocumentSequence> DocumentSequences => Set<DocumentSequence>();
     public DbSet<SystemSettings> SystemSettings => Set<SystemSettings>();
     public DbSet<ReceiptSettings> ReceiptSettings => Set<ReceiptSettings>();
     public DbSet<DiscountSettings> DiscountSettings => Set<DiscountSettings>();
@@ -164,7 +165,14 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<FinancialAccount>(e =>
         {
             e.Property(f => f.Balance).HasPrecision(18, 2);
+            e.Property(f => f.RowVersion).IsRowVersion();
             e.HasIndex(f => f.Type).IsUnique();
+        });
+
+        builder.Entity<DocumentSequence>(e =>
+        {
+            e.HasKey(d => d.Key);
+            e.Property(d => d.Key).HasMaxLength(64);
         });
 
         builder.Entity<FinancialTransaction>(e =>
