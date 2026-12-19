@@ -15,17 +15,17 @@ public record ProductCreateRequest(
     decimal SellingPrice,
     decimal MinimumSellingPrice,
     int InitialStockQuantity,
-    int MinimumStockLevel,
+    int? TagId,
     int? StoreId = null,
     string? Location = null,
     string? ImageUrl = null,
     string? ImagePublicId = null);
 
-public record ProductFilter(string? Search = null, int? CategoryId = null, bool IncludeInactive = false, bool OnlyLowStock = false, int? StoreId = null);
+public record ProductFilter(string? Search = null, int? CategoryId = null, bool IncludeInactive = false, int? TagId = null, bool WithoutTag = false, int? StoreId = null);
 
 public record ProductListItemDto(
     int Id, string Barcode, string Name, List<string> CategoryNames, string? StoreName, string? Location,
-    decimal SellingPrice, int StockQuantity, int MinimumStockLevel, EntityStatus Status, string? ImageUrl);
+    decimal SellingPrice, int StockQuantity, string? TagName, EntityStatus Status, string? ImageUrl);
 
 public interface IProductService
 {
@@ -38,7 +38,7 @@ public interface IProductService
     Task<Product> CreateAsync(ProductCreateRequest request, string createdByUserId);
 
     Task<Product> UpdateDetailsAsync(
-        int id, string barcode, string? sku, string name, IReadOnlyCollection<int> categoryIds, int? supplierId, int minimumStockLevel,
+        int id, string barcode, string? sku, string name, IReadOnlyCollection<int> categoryIds, int? supplierId, int? tagId,
         string changedByUserId, int? storeId = null, string? location = null);
 
     /// <summary>Updates pricing and records a closed-out entry in the product's price history.</summary>
@@ -49,6 +49,4 @@ public interface IProductService
     Task SetStatusAsync(int id, EntityStatus status, string? changedByUserId = null);
 
     Task<Product> UpdateImageAsync(int id, string? imageUrl, string? imagePublicId);
-
-    Task<List<Product>> GetLowStockAsync();
 }

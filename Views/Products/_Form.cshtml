@@ -29,6 +29,14 @@
         <div class="form-text">يمكنك اختيار أكثر من فئة.</div>
     </div>
     <div class="col-md-4">
+        <label asp-for="TagId" class="form-label"></label>
+        <select asp-for="TagId" class="form-select" asp-items="@(new SelectList(Model.Tags, "Id", "Name"))">
+            <option value="">اختر الوسم</option>
+        </select>
+        <span asp-validation-for="TagId" class="text-danger"></span>
+        <div class="form-text">الوسم هو التصنيف الأب للمنتج، وحد التنبيه يُضبط عليه وتُحسب كميته من مجموع مخزون المنتجات التابعة له.</div>
+    </div>
+    <div class="col-md-4">
         <label asp-for="SupplierId" class="form-label"></label>
         <select asp-for="SupplierId" class="form-select" asp-items="@(new SelectList(Model.Suppliers, "Id", "Name"))">
             <option value="">بدون مورد</option>
@@ -43,10 +51,6 @@
     <div class="col-md-4">
         <label asp-for="Location" class="form-label"></label>
         <input asp-for="Location" class="form-control" placeholder="مثال: ممر 3 - رف ب" />
-    </div>
-    <div class="col-md-4">
-        <label asp-for="MinimumStockLevel" class="form-label"></label>
-        <input asp-for="MinimumStockLevel" class="form-control" type="number" />
     </div>
     <div class="col-md-4">
         <label asp-for="CostPrice" class="form-label"></label>

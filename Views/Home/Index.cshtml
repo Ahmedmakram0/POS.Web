@@ -25,19 +25,19 @@
             </div>
         </div>
     </div>
-    <a class="col-6 col-md-3 text-decoration-none" asp-controller="Products" asp-action="Index" asp-route-onlyLowStock="true">
+    <a class="col-6 col-md-3 text-decoration-none" asp-controller="Tags" asp-action="Index">
         <div class="card text-bg-warning h-100">
             <div class="card-body">
-                <div class="fs-6 text-muted"><i class="bi bi-exclamation-triangle"></i> مخزون منخفض</div>
-                <div class="fs-3 fw-bold">@Model.LowStockProducts</div>
+                <div class="fs-6 text-muted"><i class="bi bi-exclamation-triangle"></i> وسوم مخزونها منخفض</div>
+                <div class="fs-3 fw-bold">@Model.LowStockTags</div>
             </div>
         </div>
     </a>
-    <a class="col-6 col-md-3 text-decoration-none" asp-controller="Products" asp-action="Index" asp-route-onlyLowStock="true">
+    <a class="col-6 col-md-3 text-decoration-none" asp-controller="Tags" asp-action="Index">
         <div class="card text-bg-danger h-100">
             <div class="card-body">
-                <div class="fs-6 text-muted"><i class="bi bi-x-octagon"></i> نفد من المخزون</div>
-                <div class="fs-3 fw-bold">@Model.OutOfStockProducts</div>
+                <div class="fs-6 text-muted"><i class="bi bi-x-octagon"></i> وسوم نفد مخزونها</div>
+                <div class="fs-3 fw-bold">@Model.OutOfStockTags</div>
             </div>
         </div>
     </a>
@@ -75,7 +75,7 @@
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-bell text-warning"></i> تنبيهات المخزون</span>
-                <a class="small" asp-controller="Products" asp-action="Index" asp-route-onlyLowStock="true">عرض الكل</a>
+                <a class="small" asp-controller="Tags" asp-action="Index">عرض الكل</a>
             </div>
             <div class="card-body">
                 @if (Model.StockAlerts.Count == 0)
@@ -88,7 +88,7 @@
                         @foreach (var alert in Model.StockAlerts)
                         {
                             <li class="list-group-item d-flex justify-content-between align-items-center px-0">
-                                <a class="text-truncate" asp-controller="Products" asp-action="Details" asp-route-id="@alert.ProductId">@alert.Name</a>
+                                <a class="text-truncate" asp-controller="Tags" asp-action="Edit" asp-route-id="@alert.TagId">@alert.Name</a>
                                 @if (alert.IsOutOfStock)
                                 {
                                     <span class="badge text-bg-danger">نفد</span>

@@ -657,6 +657,9 @@ namespace POS.Web.Data.Migrations
                     b.Property<int?>("SupplierId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("TagId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -674,6 +677,8 @@ namespace POS.Web.Data.Migrations
                     b.HasIndex("StoreId");
 
                     b.HasIndex("SupplierId");
+
+                    b.HasIndex("TagId");
 
                     b.ToTable("Products");
                 });
@@ -1298,6 +1303,41 @@ namespace POS.Web.Data.Migrations
                     b.ToTable("SystemSettings");
                 });
 
+            modelBuilder.Entity("POS.Web.Models.Entities.Tag", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("MinimumStockLevel")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Tags");
+                });
+
             modelBuilder.Entity("POS.Web.Models.Identity.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
@@ -1500,9 +1540,16 @@ namespace POS.Web.Data.Migrations
                         .HasForeignKey("SupplierId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("POS.Web.Models.Entities.Tag", "Tag")
+                        .WithMany("Products")
+                        .HasForeignKey("TagId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Store");
 
                     b.Navigation("Supplier");
+
+                    b.Navigation("Tag");
                 });
 
             modelBuilder.Entity("POS.Web.Models.Entities.ProductCategory", b =>
@@ -1656,6 +1703,17 @@ namespace POS.Web.Data.Migrations
                     b.Navigation("Supplier");
                 });
 
+            modelBuilder.Entity("POS.Web.Models.Entities.Tag", b =>
+                {
+                    b.HasOne("POS.Web.Models.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+                });
+
             modelBuilder.Entity("POS.Web.Models.Entities.Customer", b =>
                 {
                     b.Navigation("CreditTransactions");
@@ -1706,6 +1764,11 @@ namespace POS.Web.Data.Migrations
                     b.Navigation("Products");
 
                     b.Navigation("PurchaseInvoices");
+                });
+
+            modelBuilder.Entity("POS.Web.Models.Entities.Tag", b =>
+                {
+                    b.Navigation("Products");
                 });
 #pragma warning restore 612, 618
         }

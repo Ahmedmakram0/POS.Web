@@ -13,21 +13,24 @@ namespace POS.Web.Controllers;
 
 [Authorize]
 public class ProductsController(
-    IProductService productService, ICategoryService categoryService, IInventoryService inventoryService,
+    IProductService productService, ICategoryService categoryService, ITagService tagService, IInventoryService inventoryService,
     ISupplierService supplierService, IStoreService storeService, IProductImageService productImageService,
     ISettingsService settingsService)
     : Controller
 {
 
-    public async Task<IActionResult> Index(string? search, int? categoryId, int? storeId, bool includeInactive = false, bool onlyLowStock = false, int page = 1)
+    public async Task<IActionResult> Index(string? search, int? categoryId, int? tagId, int? storeId, bool includeInactive = false, int page = 1)
     {
-        var filter = new ProductFilter(search, categoryId, includeInactive, onlyLowStock, storeId);
+        var withoutTag = tagId == 0;
+        var filter = new ProductFilter(search, categoryId, includeInactive, tagId is > 0 ? tagId : null, withoutTag, storeId);
         ViewData["Search"] = search;
         ViewData["CategoryId"] = categoryId;
+        ViewData["TagId"] = tagId;
         ViewData["StoreId"] = storeId;
         ViewData["IncludeInactive"] = includeInactive;
-        ViewData["OnlyLowStock"] = onlyLowStock;
+        ViewData["WithoutTag"] = withoutTag;
         ViewData["Categories"] = await categoryService.GetAllAsync(includeInactive: true);
+        ViewData["Tags"] = await tagService.GetAllAsync(includeInactive: true);
         ViewData["Stores"] = await storeService.GetAllAsync(includeInactive: true);
         return View(await productService.GetPagedForListAsync(filter, page));
     }
@@ -84,7 +87,7 @@ public class ProductsController(
             var request = new ProductCreateRequest(
                 model.Barcode, model.SKU, model.Name, model.CategoryIds, model.SupplierId,
                 model.CostPrice, model.SellingPrice, model.MinimumSellingPrice,
-                model.InitialStockQuantity, model.MinimumStockLevel, model.StoreId, model.Location,
+                model.InitialStockQuantity, model.TagId, model.StoreId, model.Location,
                 imageUrl, imagePublicId);
             var product = await productService.CreateAsync(request, this.GetCurrentUserId());
             TempData["Success"] = "تم إضافة المنتج بنجاح. يمكنك الآن طباعة ملصق الباركود.";
@@ -114,13 +117,13 @@ public class ProductsController(
             SKU = product.SKU,
             Name = product.Name,
             CategoryIds = product.Categories.Select(c => c.Id).ToList(),
+            TagId = product.TagId,
             SupplierId = product.SupplierId,
             StoreId = product.StoreId,
             Location = product.Location,
             CostPrice = product.CostPrice,
             SellingPrice = product.SellingPrice,
             MinimumSellingPrice = product.MinimumSellingPrice,
-            MinimumStockLevel = product.MinimumStockLevel,
             ImageUrl = product.ImageUrl,
         };
         await PopulateFormLookupsAsync(model);
@@ -147,7 +150,7 @@ public class ProductsController(
         try
         {
             await productService.UpdateDetailsAsync(
-                id, model.Barcode, model.SKU, model.Name, model.CategoryIds, model.SupplierId, model.MinimumStockLevel,
+                id, model.Barcode, model.SKU, model.Name, model.CategoryIds, model.SupplierId, model.TagId,
                 this.GetCurrentUserId(), model.StoreId, model.Location);
             await productService.UpdatePricingAsync(id, model.CostPrice, model.SellingPrice, model.MinimumSellingPrice, this.GetCurrentUserId(), "تعديل يدوي");
 
@@ -197,9 +200,9 @@ public class ProductsController(
     public async Task<IActionResult> QuickCreate([FromBody] QuickCreateProductRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Barcode) || string.IsNullOrWhiteSpace(request.Name)
-            || request.CategoryIds is null || request.CategoryIds.Count == 0)
+            || request.CategoryIds is null || request.CategoryIds.Count == 0 || request.TagId is not > 0)
         {
-            return BadRequest(new { message = "الباركود والاسم والفئة مطلوبة." });
+            return BadRequest(new { message = "الباركود والاسم والفئة والوسم مطلوبة." });
         }
 
         try
@@ -207,7 +210,7 @@ public class ProductsController(
             var product = await productService.CreateAsync(
                 new ProductCreateRequest(
                     request.Barcode.Trim(), request.SKU, request.Name.Trim(), request.CategoryIds, request.SupplierId,
-                    request.CostPrice, request.SellingPrice, request.MinimumSellingPrice, 0, request.MinimumStockLevel,
+                    request.CostPrice, request.SellingPrice, request.MinimumSellingPrice, 0, request.TagId,
                     request.StoreId, request.Location),
                 this.GetCurrentUserId());
 
@@ -346,6 +349,7 @@ public class ProductsController(
     private async Task PopulateFormLookupsAsync(ProductFormViewModel model)
     {
         model.Categories = await categoryService.GetAllAsync(includeInactive: true);
+        model.Tags = await tagService.GetAllAsync();
         model.Suppliers = await supplierService.GetAllAsync();
         model.Stores = await storeService.GetAllAsync();
     }
@@ -353,5 +357,5 @@ public class ProductsController(
 
 public record QuickCreateProductRequest(
     string Barcode, string? SKU, string Name, List<int>? CategoryIds,
-    decimal CostPrice, decimal SellingPrice, decimal MinimumSellingPrice, int MinimumStockLevel,
+    decimal CostPrice, decimal SellingPrice, decimal MinimumSellingPrice, int? TagId,
     int? SupplierId = null, int? StoreId = null, string? Location = null);

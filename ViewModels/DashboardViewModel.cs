@@ -4,7 +4,7 @@ public record DailySalesPoint(DateOnly Date, decimal Total);
 
 public record TopProductInsight(string Name, int QuantitySold, decimal Revenue);
 
-public record StockAlertInsight(int ProductId, string Name, int StockQuantity, int MinimumStockLevel)
+public record StockAlertInsight(int TagId, string Name, int StockQuantity, int MinimumStockLevel)
 {
     public bool IsOutOfStock => StockQuantity <= 0;
 }
@@ -16,8 +16,8 @@ public class DashboardViewModel
     public decimal MonthSalesTotal { get; set; }
 
     public int TotalProducts { get; set; }
-    public int LowStockProducts { get; set; }
-    public int OutOfStockProducts { get; set; }
+    public int LowStockTags { get; set; }
+    public int OutOfStockTags { get; set; }
 
     public int TotalCustomers { get; set; }
 

@@ -45,13 +45,23 @@ public class DashboardService(ApplicationDbContext db, IAppTime clock) : IDashbo
             .Select(x => new TopProductInsight(x.Name, x.Quantity, x.Revenue))
             .ToList();
 
-        var stockAlerts = await db.Products
-            .Where(p => p.Status == EntityStatus.Active && p.StockQuantity <= p.MinimumStockLevel)
-            .OrderBy(p => p.StockQuantity)
-            .ThenBy(p => p.Name)
-            .Take(8)
-            .Select(p => new StockAlertInsight(p.Id, p.Name, p.StockQuantity, p.MinimumStockLevel))
+        var tagStock = await db.Tags
+            .Where(t => t.Status == EntityStatus.Active)
+            .Select(t => new
+            {
+                t.Id,
+                t.Name,
+                StockQuantity = t.Products.Sum(p => (int?)p.StockQuantity) ?? 0,
+                t.MinimumStockLevel,
+            })
             .ToListAsync();
+        var stockAlerts = tagStock
+            .Where(t => t.StockQuantity <= t.MinimumStockLevel)
+            .OrderBy(t => t.StockQuantity)
+            .ThenBy(t => t.Name)
+            .Take(8)
+            .Select(t => new StockAlertInsight(t.Id, t.Name, t.StockQuantity, t.MinimumStockLevel))
+            .ToList();
 
         var balancesByType = await db.FinancialAccounts.ToDictionaryAsync(a => a.Type, a => a.Balance);
 
@@ -61,8 +71,8 @@ public class DashboardService(ApplicationDbContext db, IAppTime clock) : IDashbo
             TodayTransactionsCount = todaySales.Count,
             MonthSalesTotal = monthTotal,
             TotalProducts = await db.Products.CountAsync(p => p.Status == EntityStatus.Active),
-            LowStockProducts = await db.Products.CountAsync(p => p.Status == EntityStatus.Active && p.StockQuantity <= p.MinimumStockLevel && p.StockQuantity > 0),
-            OutOfStockProducts = await db.Products.CountAsync(p => p.Status == EntityStatus.Active && p.StockQuantity <= 0),
+            LowStockTags = tagStock.Count(t => t.StockQuantity > 0 && t.StockQuantity <= t.MinimumStockLevel),
+            OutOfStockTags = tagStock.Count(t => t.StockQuantity <= 0),
             TotalCustomers = await db.Customers.CountAsync(c => c.Status == EntityStatus.Active),
             SafeBalance = balancesByType.GetValueOrDefault(FinancialAccountType.CashSafe),
             InstaPayBalance = balancesByType.GetValueOrDefault(FinancialAccountType.InstaPay),

@@ -1,6 +1,6 @@
 namespace POS.Web.ViewModels;
 
-public record StockAlertNotification(int ProductId, string Name, int StockQuantity, int MinimumStockLevel)
+public record StockAlertNotification(int TagId, string Name, int StockQuantity, int MinimumStockLevel)
 {
     public bool IsOutOfStock => StockQuantity <= 0;
 }

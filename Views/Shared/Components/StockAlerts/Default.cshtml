@@ -27,7 +27,7 @@
             @foreach (var item in Model.Items)
             {
                 <li>
-                    <a class="dropdown-item d-flex justify-content-between align-items-center gap-2" asp-controller="Products" asp-action="Details" asp-route-id="@item.ProductId">
+                    <a class="dropdown-item d-flex justify-content-between align-items-center gap-2" asp-controller="Tags" asp-action="Edit" asp-route-id="@item.TagId">
                         <span class="text-truncate">@item.Name</span>
                         @if (item.IsOutOfStock)
                         {
@@ -42,8 +42,8 @@
             }
             <li><hr class="dropdown-divider" /></li>
             <li>
-                <a class="dropdown-item text-center" asp-controller="Products" asp-action="Index" asp-route-onlyLowStock="true">
-                    عرض كل المنتجات المتأثرة
+                <a class="dropdown-item text-center" asp-controller="Tags" asp-action="Index">
+                    عرض كل الوسوم
                 </a>
             </li>
         }

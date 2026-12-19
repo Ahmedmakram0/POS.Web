@@ -4,6 +4,7 @@
 @{
     ViewData["Title"] = "المنتجات";
     var categories = (List<Category>)ViewData["Categories"]!;
+    var tags = (List<Tag>)ViewData["Tags"]!;
     var stores = (List<Store>)ViewData["Stores"]!;
 }
 
@@ -11,6 +12,7 @@
     <h2>المنتجات</h2>
     <div>
         <a class="btn btn-outline-secondary" asp-controller="Categories" asp-action="Index">الفئات</a>
+        <a class="btn btn-outline-secondary" asp-controller="Tags" asp-action="Index">الوسوم</a>
         <a class="btn btn-outline-secondary" asp-controller="Stores" asp-action="Index">الفروع</a>
         <a class="btn btn-primary" asp-action="Create">إضافة منتج</a>
     </div>
@@ -18,7 +20,7 @@
 
 <form method="get" class="row g-2 mb-3">
     <div class="col-md-3">
-        <input type="text" name="search" value="@ViewData["Search"]" class="form-control" placeholder="بحث بالاسم أو الباركود..." />
+        <input type="text" name="search" value="@ViewData["Search"]" class="form-control" placeholder="بحث بالاسم أو الباركود أو الوسم..." />
     </div>
     <div class="col-md-2">
         <select name="categoryId" class="form-select">
@@ -30,6 +32,16 @@
         </select>
     </div>
     <div class="col-md-2">
+        <select name="tagId" class="form-select">
+            <option value="">كل الوسوم</option>
+            <option value="0" selected="@((bool)ViewData["WithoutTag"]!)">بدون وسم</option>
+            @foreach (var t in tags)
+            {
+                <option value="@t.Id" selected="@(((int?)ViewData["TagId"]) == t.Id)">@t.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
         <select name="storeId" class="form-select">
             <option value="">كل الفروع</option>
             @foreach (var s in stores)
@@ -37,10 +49,6 @@
                 <option value="@s.Id" selected="@(((int?)ViewData["StoreId"]) == s.Id)">@s.Name</option>
             }
         </select>
-    </div>
-    <div class="col-md-2 form-check d-flex align-items-center">
-        <input type="checkbox" name="onlyLowStock" value="true" class="form-check-input me-2" id="onlyLowStock" checked="@((bool)ViewData["OnlyLowStock"]!)" />
-        <label class="form-check-label" for="onlyLowStock">مخزون منخفض فقط</label>
     </div>
     <div class="col-md-2 form-check d-flex align-items-center">
         <input type="checkbox" name="includeInactive" value="true" class="form-check-input me-2" id="includeInactive" checked="@((bool)ViewData["IncludeInactive"]!)" />
@@ -59,6 +67,7 @@
             <th>الباركود</th>
             <th>الاسم</th>
             <th>الفئة</th>
+            <th>الوسم</th>
             <th>الفرع / الموقع</th>
             <th>سعر البيع</th>
             <th>المخزون</th>
@@ -69,11 +78,11 @@
     <tbody>
         @if (Model.Items.Count == 0)
         {
-            <tr><td colspan="9" class="text-center text-muted py-3">لا توجد بيانات</td></tr>
+            <tr><td colspan="10" class="text-center text-muted py-3">لا توجد بيانات</td></tr>
         }
         @foreach (var product in Model.Items)
         {
-            <tr class="@(product.StockQuantity <= product.MinimumStockLevel ? "table-warning" : "")">
+            <tr>
                 <td>
                     @if (!string.IsNullOrWhiteSpace(product.ImageUrl))
                     {
@@ -87,6 +96,7 @@
                 <td>@product.Barcode</td>
                 <td><a asp-action="Details" asp-route-id="@product.Id">@product.Name</a></td>
                 <td>@(product.CategoryNames.Count > 0 ? string.Join("، ", product.CategoryNames) : "-")</td>
+                <td>@(product.TagName ?? "بدون وسم")</td>
                 <td>
                     @product.StoreName
                     @if (!string.IsNullOrWhiteSpace(product.Location))

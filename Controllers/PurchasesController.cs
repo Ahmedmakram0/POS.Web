@@ -9,7 +9,7 @@ namespace POS.Web.Controllers;
 
 [Authorize]
 public class PurchasesController(
-    IPurchaseInvoiceService purchaseInvoiceService, ISupplierService supplierService, ICategoryService categoryService, IStoreService storeService)
+    IPurchaseInvoiceService purchaseInvoiceService, ISupplierService supplierService, ICategoryService categoryService, ITagService tagService, IStoreService storeService)
     : Controller
 {
 
@@ -115,6 +115,7 @@ public class PurchasesController(
     {
         model.Suppliers = await supplierService.GetAllAsync();
         model.Categories = await categoryService.GetAllAsync();
+        model.Tags = await tagService.GetAllAsync();
         model.Stores = await storeService.GetAllAsync();
     }
 }

@@ -24,6 +24,9 @@ public class ProductFormViewModel : IValidatableObject
     [Display(Name = "الفئات")]
     public List<int> CategoryIds { get; set; } = new();
 
+    [Display(Name = "الوسم")]
+    public int? TagId { get; set; }
+
     [Display(Name = "المورد")]
     public int? SupplierId { get; set; }
 
@@ -48,15 +51,13 @@ public class ProductFormViewModel : IValidatableObject
     [Display(Name = "الرصيد الافتتاحي")]
     public int InitialStockQuantity { get; set; }
 
-    [Display(Name = "الحد الأدنى للمخزون")]
-    public int MinimumStockLevel { get; set; }
-
     [Display(Name = "صورة المنتج")]
     public IFormFile? ImageFile { get; set; }
 
     public string? ImageUrl { get; set; }
 
     public List<Category> Categories { get; set; } = new();
+    public List<Tag> Tags { get; set; } = new();
     public List<Supplier> Suppliers { get; set; } = new();
     public List<Store> Stores { get; set; } = new();
 
@@ -65,6 +66,11 @@ public class ProductFormViewModel : IValidatableObject
         if (CategoryIds is null || CategoryIds.Count == 0)
         {
             yield return new ValidationResult("يجب اختيار فئة واحدة على الأقل.", new[] { nameof(CategoryIds) });
+        }
+
+        if (TagId is not > 0)
+        {
+            yield return new ValidationResult("يجب اختيار الوسم.", new[] { nameof(TagId) });
         }
     }
 }

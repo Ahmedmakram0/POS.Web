@@ -60,7 +60,7 @@
                             @if (CanOpen("Products") || CanOpen("Categories") || CanOpen("Stores"))
                             {
                                 <li class="nav-item dropdown">
-                                    <a class="nav-link dropdown-toggle @ActiveIf("Products", "Categories", "Stores")" href="#" role="button" data-bs-toggle="dropdown">
+                                    <a class="nav-link dropdown-toggle @ActiveIf("Products", "Categories", "Tags", "Stores")" href="#" role="button" data-bs-toggle="dropdown">
                                         <i class="bi bi-box-seam"></i> المخزون
                                     </a>
                                     <ul class="dropdown-menu">
@@ -71,6 +71,7 @@
                                         @if (CanOpen("Categories"))
                                         {
                                             <li><a class="dropdown-item" asp-controller="Categories" asp-action="Index"><i class="bi bi-tags me-1"></i> الفئات</a></li>
+                                            <li><a class="dropdown-item" asp-controller="Tags" asp-action="Index"><i class="bi bi-bookmark-tag me-1"></i> الوسوم</a></li>
                                         }
                                         @if (CanOpen("Stores"))
                                         {

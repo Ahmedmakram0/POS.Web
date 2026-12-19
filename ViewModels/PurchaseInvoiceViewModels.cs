@@ -33,6 +33,7 @@ public class PurchaseInvoiceFormViewModel
 
     public List<Supplier> Suppliers { get; set; } = new();
     public List<Category> Categories { get; set; } = new();
+    public List<Tag> Tags { get; set; } = new();
     public List<Store> Stores { get; set; } = new();
 }
 

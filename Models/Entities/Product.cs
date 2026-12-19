@@ -11,6 +11,9 @@ public class Product
 
     public ICollection<Category> Categories { get; set; } = new List<Category>();
 
+    public int? TagId { get; set; }
+    public Tag? Tag { get; set; }
+
     public int? SupplierId { get; set; }
     public Supplier? Supplier { get; set; }
 
@@ -30,6 +33,9 @@ public class Product
     public decimal MinimumSellingPrice { get; set; }
 
     public int StockQuantity { get; set; }
+
+    // Legacy per-product alarm level. Kept in the database for existing data, no longer used in the UI;
+    // stock alarms now live on Tag.MinimumStockLevel.
     public int MinimumStockLevel { get; set; }
 
     public EntityStatus Status { get; set; } = EntityStatus.Active;

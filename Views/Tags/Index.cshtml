@@ -1,0 +1,95 @@
+@using POS.Web.Services.Catalog
+@using POS.Web.ViewModels
+@model PagedResult<TagListItemDto>
+@{
+    ViewData["Title"] = "الوسوم";
+    var includeInactive = (bool)ViewData["IncludeInactive"]!;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>الوسوم</h2>
+    <div>
+        <a class="btn btn-outline-secondary" asp-controller="Products" asp-action="Index">المنتجات</a>
+        <a class="btn btn-primary" asp-action="Create">إضافة وسم</a>
+    </div>
+</div>
+
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-4">
+        <input type="text" name="search" value="@ViewData["Search"]" class="form-control" placeholder="بحث باسم الوسم أو الفئة..." />
+    </div>
+    <div class="col-md-3 form-check d-flex align-items-center">
+        <input type="checkbox" name="includeInactive" value="true" class="form-check-input me-2" id="includeInactive" checked="@includeInactive" />
+        <label class="form-check-label" for="includeInactive">عرض الوسوم غير النشطة</label>
+    </div>
+    <div class="col-md-2">
+        <button type="submit" class="btn btn-outline-primary w-100">بحث</button>
+    </div>
+</form>
+
+<div class="table-responsive">
+<table class="table table-striped align-middle">
+    <thead>
+        <tr>
+            <th>اسم الوسم</th>
+            <th>الفئة</th>
+            <th>المخزون الحالي</th>
+            <th>الحد الأدنى</th>
+            <th>عدد المنتجات</th>
+            <th>التنبيه</th>
+            <th>الحالة</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @if (Model.Items.Count == 0)
+        {
+            <tr><td colspan="8" class="text-center text-muted py-3">لا توجد بيانات</td></tr>
+        }
+        @foreach (var tag in Model.Items)
+        {
+            var isOut = tag.StockQuantity <= 0;
+            var isLow = !isOut && tag.StockQuantity <= tag.MinimumStockLevel;
+            <tr class="@(tag.Status == EntityStatus.Active && tag.StockQuantity <= tag.MinimumStockLevel ? (isOut ? "table-danger" : "table-warning") : "")">
+                <td><a asp-action="Edit" asp-route-id="@tag.Id">@tag.Name</a></td>
+                <td>@tag.CategoryName</td>
+                <td><a asp-controller="Products" asp-action="Index" asp-route-tagId="@tag.Id">@tag.StockQuantity</a></td>
+                <td>@tag.MinimumStockLevel</td>
+                <td>
+                    <a asp-controller="Products" asp-action="Index" asp-route-tagId="@tag.Id">@tag.ProductCount</a>
+                </td>
+                <td>
+                    @if (tag.Status == EntityStatus.Active && isOut)
+                    {
+                        <span class="badge text-bg-danger">نفد</span>
+                    }
+                    else if (tag.Status == EntityStatus.Active && isLow)
+                    {
+                        <span class="badge text-bg-warning">منخفض</span>
+                    }
+                    else
+                    {
+                        <span class="text-muted">-</span>
+                    }
+                </td>
+                <td>
+                    @if (tag.Status == EntityStatus.Active)
+                    {
+                        <span class="badge text-bg-success">نشط</span>
+                    }
+                    else
+                    {
+                        <span class="badge text-bg-secondary">غير نشط</span>
+                    }
+                </td>
+                <td class="text-end">
+                    <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@tag.Id">تعديل</a>
+                    <partial name="_ToggleStatusButton" model="new ToggleStatusButtonModel(tag.Id, tag.Status)" />
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+</div>
+
+<partial name="_Pagination" model="new PaginationModel(Model.Page, Model.PageSize, Model.TotalCount)" />

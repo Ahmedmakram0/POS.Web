@@ -4,21 +4,21 @@ using POS.Web.ViewModels;
 
 namespace POS.Web.Components;
 
-public class StockAlertsViewComponent(IProductService productService) : ViewComponent
+public class StockAlertsViewComponent(ITagService tagService) : ViewComponent
 {
     public async Task<IViewComponentResult> InvokeAsync()
     {
-        var lowStock = await productService.GetLowStockAsync();
+        var lowStock = await tagService.GetLowStockAsync();
 
         var vm = new StockAlertsViewModel
         {
-            LowStockCount = lowStock.Count(p => p.StockQuantity > 0),
-            OutOfStockCount = lowStock.Count(p => p.StockQuantity <= 0),
+            LowStockCount = lowStock.Count(t => t.StockQuantity > 0),
+            OutOfStockCount = lowStock.Count(t => t.StockQuantity <= 0),
             Items = lowStock
-                .OrderBy(p => p.StockQuantity)
-                .ThenBy(p => p.Name)
+                .OrderBy(t => t.StockQuantity)
+                .ThenBy(t => t.Name)
                 .Take(8)
-                .Select(p => new StockAlertNotification(p.Id, p.Name, p.StockQuantity, p.MinimumStockLevel))
+                .Select(t => new StockAlertNotification(t.Id, t.Name, t.StockQuantity, t.MinimumStockLevel))
                 .ToList(),
         };
 

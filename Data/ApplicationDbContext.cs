@@ -17,6 +17,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<Store> Stores => Set<Store>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<ProductPriceHistory> ProductPriceHistories => Set<ProductPriceHistory>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
 
@@ -50,15 +51,25 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     {
         base.OnModelCreating(builder);
 
+        builder.Entity<Tag>(e =>
+        {
+            e.HasIndex(t => t.Name).IsUnique();
+            e.HasIndex(t => t.CategoryId);
+            e.Property(t => t.Name).HasMaxLength(200).IsRequired();
+            e.HasOne(t => t.Category).WithMany().HasForeignKey(t => t.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         builder.Entity<Product>(e =>
         {
             e.HasIndex(p => p.Barcode).IsUnique();
             e.HasIndex(p => p.SKU);
             e.HasIndex(p => p.Name);
             e.HasIndex(p => p.Status);
+            e.HasIndex(p => p.TagId);
             e.Property(p => p.CostPrice).HasPrecision(18, 2);
             e.Property(p => p.SellingPrice).HasPrecision(18, 2);
             e.Property(p => p.MinimumSellingPrice).HasPrecision(18, 2);
+            e.HasOne(p => p.Tag).WithMany(t => t.Products).HasForeignKey(p => p.TagId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(p => p.Supplier).WithMany(s => s.Products).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(p => p.Store).WithMany(s => s.Products).OnDelete(DeleteBehavior.Restrict);
         });

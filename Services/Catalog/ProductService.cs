@@ -13,7 +13,7 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
 {
     public async Task<List<Product>> GetAllAsync(ProductFilter? filter = null)
     {
-        var query = ApplyFilter(db.Products.Include(p => p.Categories).Include(p => p.Supplier).Include(p => p.Store), filter);
+        var query = ApplyFilter(db.Products.Include(p => p.Categories).Include(p => p.Supplier).Include(p => p.Store).Include(p => p.Tag), filter);
         return await query.OrderBy(p => p.Name).ToListAsync();
     }
 
@@ -30,7 +30,7 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
             .ThenBy(p => p.Id)
             .Select(p => new ProductListItemDto(
                 p.Id, p.Barcode, p.Name, p.Categories.Select(c => c.Name).ToList(), p.Store!.Name, p.Location,
-                p.SellingPrice, p.StockQuantity, p.MinimumStockLevel, p.Status, p.ImageUrl));
+                p.SellingPrice, p.StockQuantity, p.Tag != null ? p.Tag.Name : null, p.Status, p.ImageUrl));
 
     private static IQueryable<Product> ApplyFilter(IQueryable<Product> query, ProductFilter? filter)
     {
@@ -46,6 +46,15 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
             query = query.Where(p => p.Categories.Any(c => c.Id == categoryId));
         }
 
+        if (filter.TagId is int tagId)
+        {
+            query = query.Where(p => p.TagId == tagId);
+        }
+        else if (filter.WithoutTag)
+        {
+            query = query.Where(p => p.TagId == null);
+        }
+
         if (filter.StoreId is int storeId)
         {
             query = query.Where(p => p.StoreId == storeId);
@@ -57,22 +66,18 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
             query = query.Where(p =>
                 p.Name.Contains(term) ||
                 p.Barcode.Contains(term) ||
-                (p.SKU != null && p.SKU.Contains(term)));
-        }
-
-        if (filter.OnlyLowStock)
-        {
-            query = query.Where(p => p.StockQuantity <= p.MinimumStockLevel);
+                (p.SKU != null && p.SKU.Contains(term)) ||
+                (p.Tag != null && p.Tag.Name.Contains(term)));
         }
 
         return query;
     }
 
     public Task<Product?> GetByIdAsync(int id) =>
-        db.Products.Include(p => p.Categories).Include(p => p.Supplier).Include(p => p.Store).FirstOrDefaultAsync(p => p.Id == id);
+        db.Products.Include(p => p.Categories).Include(p => p.Supplier).Include(p => p.Store).Include(p => p.Tag).FirstOrDefaultAsync(p => p.Id == id);
 
     public Task<Product?> GetByBarcodeAsync(string barcode) =>
-        db.Products.Include(p => p.Categories).Include(p => p.Store).FirstOrDefaultAsync(p => p.Barcode == barcode);
+        db.Products.Include(p => p.Categories).Include(p => p.Store).Include(p => p.Tag).FirstOrDefaultAsync(p => p.Barcode == barcode);
 
     private async Task<List<Category>> ResolveCategoriesAsync(IReadOnlyCollection<int>? categoryIds)
     {
@@ -91,6 +96,27 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
         return categories;
     }
 
+    private async Task<Tag> ResolveTagAsync(int? tagId, int? currentTagId = null)
+    {
+        if (tagId is not > 0)
+        {
+            throw new InvalidOperationException("يجب اختيار الوسم.");
+        }
+
+        var tag = await db.Tags.FirstOrDefaultAsync(t => t.Id == tagId);
+        if (tag is null)
+        {
+            throw new InvalidOperationException("الوسم المختار غير موجود.");
+        }
+
+        if (tag.Status != EntityStatus.Active && tag.Id != currentTagId)
+        {
+            throw new InvalidOperationException("الوسم المختار غير نشط.");
+        }
+
+        return tag;
+    }
+
     public async Task<Product> CreateAsync(ProductCreateRequest request, string createdByUserId)
     {
         var barcode = request.Barcode?.Trim() ?? string.Empty;
@@ -105,6 +131,7 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
         }
 
         var categories = await ResolveCategoriesAsync(request.CategoryIds);
+        var tag = await ResolveTagAsync(request.TagId);
 
         var product = new Product
         {
@@ -112,6 +139,7 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
             SKU = request.SKU,
             Name = request.Name,
             Categories = categories,
+            TagId = tag.Id,
             SupplierId = request.SupplierId,
             StoreId = request.StoreId,
             Location = request.Location,
@@ -119,7 +147,6 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
             SellingPrice = request.SellingPrice,
             MinimumSellingPrice = request.MinimumSellingPrice,
             StockQuantity = request.InitialStockQuantity,
-            MinimumStockLevel = request.MinimumStockLevel,
             ImageUrl = request.ImageUrl,
             ImagePublicId = request.ImagePublicId,
         };
@@ -157,15 +184,15 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
             createdByUserId, "ProductCreated", nameof(Product), product.Id.ToString(),
             newValue: JsonSerializer.Serialize(new
             {
-                product.Barcode, product.Name, CategoryIds = categories.Select(c => c.Id).OrderBy(id => id).ToList(), product.SupplierId, product.StoreId,
-                product.CostPrice, product.SellingPrice, product.MinimumSellingPrice, product.StockQuantity, product.MinimumStockLevel,
+                product.Barcode, product.Name, CategoryIds = categories.Select(c => c.Id).OrderBy(id => id).ToList(), product.TagId, product.SupplierId, product.StoreId,
+                product.CostPrice, product.SellingPrice, product.MinimumSellingPrice, product.StockQuantity,
             }));
 
         return product;
     }
 
     public async Task<Product> UpdateDetailsAsync(
-        int id, string barcode, string? sku, string name, IReadOnlyCollection<int> categoryIds, int? supplierId, int minimumStockLevel,
+        int id, string barcode, string? sku, string name, IReadOnlyCollection<int> categoryIds, int? supplierId, int? tagId,
         string changedByUserId, int? storeId = null, string? location = null)
     {
         var product = await db.Products.Include(p => p.Categories).FirstOrDefaultAsync(p => p.Id == id)
@@ -183,12 +210,13 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
         }
 
         var categories = await ResolveCategoriesAsync(categoryIds);
+        var tag = await ResolveTagAsync(tagId, product.TagId);
 
         var oldValues = JsonSerializer.Serialize(new
         {
             product.Barcode, product.SKU, product.Name,
             CategoryIds = product.Categories.Select(c => c.Id).OrderBy(c => c).ToList(),
-            product.SupplierId, product.MinimumStockLevel, product.StoreId, product.Location,
+            product.TagId, product.SupplierId, product.StoreId, product.Location,
         });
 
         var targetIds = categories.Select(c => c.Id).ToHashSet();
@@ -204,8 +232,8 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
         product.Barcode = barcode;
         product.SKU = sku;
         product.Name = name;
+        product.TagId = tag.Id;
         product.SupplierId = supplierId;
-        product.MinimumStockLevel = minimumStockLevel;
         product.StoreId = storeId;
         product.Location = location;
         product.UpdatedAt = DateTime.UtcNow;
@@ -219,7 +247,7 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
             {
                 product.Barcode, product.SKU, product.Name,
                 CategoryIds = product.Categories.Select(c => c.Id).OrderBy(c => c).ToList(),
-                product.SupplierId, product.MinimumStockLevel, product.StoreId, product.Location,
+                product.TagId, product.SupplierId, product.StoreId, product.Location,
             }));
         return product;
     }
@@ -305,9 +333,4 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
         return product;
     }
 
-    public Task<List<Product>> GetLowStockAsync() =>
-        db.Products
-            .Where(p => p.Status == EntityStatus.Active && p.StockQuantity <= p.MinimumStockLevel)
-            .OrderBy(p => p.Name)
-            .ToListAsync();
 }

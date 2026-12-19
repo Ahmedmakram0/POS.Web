@@ -112,6 +112,16 @@
                         </select>
                     </div>
                     <div class="col-6">
+                        <label class="form-label">الوسم</label>
+                        <select id="qaTag" class="form-select">
+                            <option value="">اختر الوسم</option>
+                            @foreach (var t in Model.Tags)
+                            {
+                                <option value="@t.Id">@t.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-6">
                         <label class="form-label">الفرع</label>
                         <select id="qaStore" class="form-select">
                             <option value="">بدون تحديد فرع</option>
@@ -139,10 +149,6 @@
                         <label class="form-label">الحد الأدنى للبيع</label>
                         <input type="number" step="0.01" id="qaMinPrice" class="form-control" value="0" />
                     </div>
-                </div>
-                <div class="mb-2 mt-2">
-                    <label class="form-label">الحد الأدنى للمخزون</label>
-                    <input type="number" id="qaMinStock" class="form-control" value="0" />
                 </div>
                 <div class="form-text">سيتم تسجيل المورد الحالي كمورد افتراضي لهذا المنتج.</div>
             </div>
@@ -265,12 +271,12 @@
             costPrice: parseFloat(document.getElementById('qaCostPrice').value) || 0,
             sellingPrice: parseFloat(document.getElementById('qaSellingPrice').value) || 0,
             minimumSellingPrice: parseFloat(document.getElementById('qaMinPrice').value) || 0,
-            minimumStockLevel: parseInt(document.getElementById('qaMinStock').value) || 0,
+            tagId: document.getElementById('qaTag').value ? parseInt(document.getElementById('qaTag').value) : null,
             supplierId: supplierSelect.value ? parseInt(supplierSelect.value) : null,
         };
 
-        if (!payload.barcode || !payload.name || payload.categoryIds.length === 0) {
-            errorBox.textContent = 'الباركود والاسم والفئة مطلوبة.';
+        if (!payload.barcode || !payload.name || payload.categoryIds.length === 0 || !payload.tagId) {
+            errorBox.textContent = 'الباركود والاسم والفئة والوسم مطلوبة.';
             errorBox.classList.remove('d-none');
             return;
         }
@@ -301,12 +307,12 @@
         } else {
             qaCategory.selectedIndex = -1;
         }
+        document.getElementById('qaTag').value = '';
         document.getElementById('qaStore').value = '';
         document.getElementById('qaLocation').value = '';
         document.getElementById('qaCostPrice').value = '0';
         document.getElementById('qaSellingPrice').value = '0';
         document.getElementById('qaMinPrice').value = '0';
-        document.getElementById('qaMinStock').value = '0';
     });
 </script>
 }

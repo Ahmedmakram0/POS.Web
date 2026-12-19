@@ -134,7 +134,7 @@
             const res = await fetch(`/Pos/SearchProducts?q=${encodeURIComponent(q)}`);
             const products = await res.json();
             searchResults.innerHTML = products.map(p => {
-                const locationLabel = [p.store, p.location].filter(Boolean).join(' — ');
+                const locationLabel = [p.tag, p.store, p.location].filter(Boolean).join(' — ');
                 const thumb = p.imageUrl
                     ? `<img src="${p.imageUrl}" alt="" style="width:36px;height:36px;object-fit:cover;" class="rounded border me-2" />`
                     : `<span class="rounded border bg-light d-inline-block me-2" style="width:36px;height:36px;"></span>`;

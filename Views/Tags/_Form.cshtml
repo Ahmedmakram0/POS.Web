@@ -1,0 +1,24 @@
+@model POS.Web.ViewModels.TagFormViewModel
+
+<div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+<div class="mb-3">
+    <label asp-for="Name" class="form-label"></label>
+    <input asp-for="Name" class="form-control" />
+    <span asp-validation-for="Name" class="text-danger"></span>
+</div>
+<div class="mb-3">
+    <label asp-for="CategoryId" class="form-label"></label>
+    <select asp-for="CategoryId" class="form-select" asp-items="@(new SelectList(Model.Categories, "Id", "Name"))">
+        <option value="">اختر الفئة</option>
+    </select>
+    <span asp-validation-for="CategoryId" class="text-danger"></span>
+</div>
+<div class="mb-3">
+    <label asp-for="MinimumStockLevel" class="form-label"></label>
+    <input asp-for="MinimumStockLevel" class="form-control" type="number" min="0" />
+    <span asp-validation-for="MinimumStockLevel" class="text-danger"></span>
+    <div class="form-text">يُحسب مخزون الوسم تلقائياً من مجموع مخزون المنتجات التابعة له، وعند وصوله لهذا الحد أو أقل يظهر تنبيه المخزون.</div>
+</div>
+<button type="submit" class="btn btn-primary">حفظ</button>
+<a asp-action="Index" class="btn btn-outline-secondary">إلغاء</a>
