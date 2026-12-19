@@ -8,3 +8,5 @@ publish/
 .vscode/*.log
 appsettings.*.local.json
 Properties/PublishProfiles/
+
+appsettings.Production.json

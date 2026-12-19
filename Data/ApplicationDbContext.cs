@@ -231,6 +231,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<PaperLayout>(e =>
         {
             e.Property(p => p.Name).HasMaxLength(100).IsRequired();
+            e.Property(p => p.Orientation).HasDefaultValue(POS.Web.Models.Enums.PaperOrientation.Portrait);
             e.Property(p => p.WidthMm).HasPrecision(6, 2);
             e.Property(p => p.HeightMm).HasPrecision(6, 2);
             e.Property(p => p.MarginTopMm).HasPrecision(6, 2);

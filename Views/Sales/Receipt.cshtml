@@ -14,12 +14,14 @@
         && !isVoided;
 
     string Mm(decimal value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-    var widthCss = Mm(layout.WidthMm);
-    var heightCss = layout.HeightMm.HasValue ? Mm(layout.HeightMm.Value) + "mm" : "auto";
+    var widthMm = layout.EffectiveWidthMm;
+    var heightMm = layout.EffectiveHeightMm;
+    var widthCss = Mm(widthMm);
+    var heightCss = heightMm.HasValue ? Mm(heightMm.Value) + "mm" : "auto";
     var pageSizeCss = widthCss + "mm " + heightCss;
     var paddingCss = $"{Mm(layout.MarginTopMm)}mm {Mm(layout.MarginRightMm)}mm {Mm(layout.MarginBottomMm)}mm {Mm(layout.MarginLeftMm)}mm";
-    var fontSize = layout.WidthMm <= 60m ? "10px" : "12px";
-    var itemsFontSize = layout.WidthMm <= 60m ? "9px" : "11px";
+    var fontSize = widthMm <= 60m ? "10px" : "12px";
+    var itemsFontSize = widthMm <= 60m ? "9px" : "11px";
 
     string PaymentLabel(PaymentMethod method) => method switch
     {
@@ -52,7 +54,7 @@
             margin: 0 auto;
         }
         .center { text-align: center; }
-        .store-name { font-size: @(layout.WidthMm <= 60m ? "14px" : "16px"); font-weight: bold; }
+        .store-name { font-size: @(widthMm <= 60m ? "14px" : "16px"); font-weight: bold; }
         .logo { max-width: 100%; max-height: 22mm; object-fit: contain; }
         hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
         table { width: 100%; border-collapse: collapse; }

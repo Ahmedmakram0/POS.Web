@@ -183,6 +183,7 @@ public class SettingsService(
 
         entity.Name = model.Name.Trim();
         entity.DocumentType = model.DocumentType;
+        entity.Orientation = model.Orientation;
         entity.WidthMm = model.WidthMm;
         entity.HeightMm = model.DocumentType == PaperLayoutType.Label ? model.HeightMm : null;
         entity.MarginTopMm = model.MarginTopMm;
@@ -287,6 +288,11 @@ public class SettingsService(
             return "نوع المستند غير صحيح.";
         }
 
+        if (!Enum.IsDefined(model.Orientation))
+        {
+            return "اتجاه الورق غير صحيح.";
+        }
+
         if (model.WidthMm < 10m || model.WidthMm > 300m)
         {
             return "العرض يجب أن يكون بين 10 و 300 مم.";
@@ -310,12 +316,12 @@ public class SettingsService(
             return "الهوامش يجب أن تكون بين 0 و 50 مم.";
         }
 
-        if (model.WidthMm - model.MarginLeftMm - model.MarginRightMm < 5m)
+        if (model.EffectiveWidthMm - model.MarginLeftMm - model.MarginRightMm < 5m)
         {
             return "عرض منطقة الطباعة (العرض بعد خصم الهوامش الجانبية) يجب أن يكون 5 مم على الأقل.";
         }
 
-        if (model.HeightMm.HasValue && model.HeightMm.Value - model.MarginTopMm - model.MarginBottomMm < 5m)
+        if (model.EffectiveHeightMm.HasValue && model.EffectiveHeightMm.Value - model.MarginTopMm - model.MarginBottomMm < 5m)
         {
             return "طول منطقة الطباعة (الطول بعد خصم الهوامش) يجب أن يكون 5 مم على الأقل.";
         }
@@ -325,7 +331,7 @@ public class SettingsService(
 
     private static object PaperLayoutAuditValues(PaperLayout p) => new
     {
-        p.Name, p.DocumentType, p.WidthMm, p.HeightMm, p.MarginTopMm, p.MarginBottomMm, p.MarginLeftMm, p.MarginRightMm, p.IsDefault,
+        p.Name, p.DocumentType, p.Orientation, p.WidthMm, p.HeightMm, p.MarginTopMm, p.MarginBottomMm, p.MarginLeftMm, p.MarginRightMm, p.IsDefault,
     };
 
     private async Task EnsureDefaultPaperLayoutsAsync()
@@ -339,19 +345,19 @@ public class SettingsService(
         db.PaperLayouts.AddRange(
             new PaperLayout
             {
-                Name = "فاتورة حرارية 80 مم", DocumentType = PaperLayoutType.Receipt, WidthMm = 80m, HeightMm = null,
+                Name = "فاتورة حرارية 80 مم", DocumentType = PaperLayoutType.Receipt, Orientation = PaperOrientation.Portrait, WidthMm = 80m, HeightMm = null,
                 MarginTopMm = 2m, MarginBottomMm = 2m, MarginLeftMm = 2m, MarginRightMm = 2m, IsDefault = true,
                 CreatedAt = now, UpdatedAt = now,
             },
             new PaperLayout
             {
-                Name = "فاتورة حرارية 58 مم", DocumentType = PaperLayoutType.Receipt, WidthMm = 58m, HeightMm = null,
+                Name = "فاتورة حرارية 58 مم", DocumentType = PaperLayoutType.Receipt, Orientation = PaperOrientation.Portrait, WidthMm = 58m, HeightMm = null,
                 MarginTopMm = 2m, MarginBottomMm = 2m, MarginLeftMm = 2m, MarginRightMm = 2m, IsDefault = false,
                 CreatedAt = now, UpdatedAt = now,
             },
             new PaperLayout
             {
-                Name = "ملصق 25×38 مم", DocumentType = PaperLayoutType.Label, WidthMm = 25m, HeightMm = 38m,
+                Name = "ملصق 25×38 مم", DocumentType = PaperLayoutType.Label, Orientation = PaperOrientation.Portrait, WidthMm = 25m, HeightMm = 38m,
                 MarginTopMm = 1m, MarginBottomMm = 1m, MarginLeftMm = 1m, MarginRightMm = 1m, IsDefault = true,
                 CreatedAt = now, UpdatedAt = now,
             });

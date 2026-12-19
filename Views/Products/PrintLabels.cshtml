@@ -5,13 +5,14 @@
     var layout = (PaperLayout)ViewData["PaperLayout"]!;
     var layouts = (List<PaperLayout>)ViewData["PaperLayouts"]!;
     var barcodeError = ViewData["BarcodeError"] as string;
-    var labelHeightMm = layout.HeightMm ?? 38m;
-    var contentWidthMm = Math.Max(5m, layout.WidthMm - layout.MarginLeftMm - layout.MarginRightMm);
-    var contentHeightMm = Math.Max(5m, labelHeightMm - layout.MarginTopMm - layout.MarginBottomMm);
+    var labelWidthMm = layout.EffectiveWidthMm;
+    var labelHeightMm = layout.EffectiveHeightMm ?? layout.HeightMm ?? 38m;
+    var contentWidthMm = Math.Max(5m, layout.ContentWidthMm);
+    var contentHeightMm = Math.Max(5m, layout.ContentHeightMm > 0m ? layout.ContentHeightMm : labelHeightMm - layout.MarginTopMm - layout.MarginBottomMm);
     var nameMaxHeightMm = Math.Max(2m, contentHeightMm * 0.32m);
 
     string Mm(decimal value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-    var labelWidthCss = Mm(layout.WidthMm);
+    var labelWidthCss = Mm(labelWidthMm);
     var labelHeightCss = Mm(labelHeightMm);
     var paddingCss = $"{Mm(layout.MarginTopMm)}mm {Mm(layout.MarginRightMm)}mm {Mm(layout.MarginBottomMm)}mm {Mm(layout.MarginLeftMm)}mm";
     Layout = null;
@@ -75,6 +76,9 @@
         .label .barcode {
             display: block;
             max-width: 100%;
+            image-rendering: pixelated;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
         }
 
         .label .price {
@@ -111,7 +115,7 @@
                         @foreach (var option in layouts)
                         {
                             <option value="@option.Id" selected="@(option.Id == layout.Id)">
-                                @option.Name (@Mm(option.WidthMm)*@Mm(option.HeightMm ?? 38m) مم)
+                                @option.Name (@Mm(option.EffectiveWidthMm)*@Mm(option.EffectiveHeightMm ?? option.HeightMm ?? 38m) مم@(option.IsLandscapeEffective ? " - عرضي" : ""))
                             </option>
                         }
                     </select>
@@ -143,7 +147,7 @@
             {
                 <div class="label">
                     <div class="name">@Model.Name</div>
-                    <div class="barcode-wrap"><svg class="barcode" role="img" aria-label="باركود @Model.Name"></svg></div>
+                    <div class="barcode-wrap"><img class="barcode" alt="باركود @Model.Name" /></div>
                     <div class="price">@Model.SellingPrice.ToString("N2")</div>
                 </div>
             }
@@ -157,43 +161,42 @@
                 const maxBarcodeHeightMm = Math.max(4, Math.min(contentHeightMm * 0.5, contentWidthMm));
                 let failed = false;
 
-                document.querySelectorAll('.barcode').forEach(el => {
-                    if (failed) {
-                        el.style.display = 'none';
-                        return;
+                const barcodeImages = document.querySelectorAll('.barcode');
+
+                try {
+                    // Render to a high-resolution canvas and print a PNG image. Some thermal
+                    // printer drivers do not rasterize SVG elements correctly when printing,
+                    // even though the barcode appears fine in the PDF/screen preview.
+                    const canvas = document.createElement('canvas');
+                    JsBarcode(canvas, barcodeValue, {
+                        format: 'CODE128', width: 2, height: 60, displayValue: true, fontSize: 16, margin: 4,
+                        background: '#ffffff', lineColor: '#000000',
+                    });
+
+                    if (!(canvas.width > 0) || !(canvas.height > 0)) {
+                        throw new Error('invalid barcode dimensions');
                     }
 
-                    try {
-                        JsBarcode(el, barcodeValue, {
-                            format: 'CODE128', width: 1.5, height: 40, displayValue: true, fontSize: 11, margin: 2,
-                        });
+                    const dataUrl = canvas.toDataURL('image/png');
+                    const ratio = canvas.height / canvas.width;
+                    let renderWidth = contentWidthMm;
+                    let renderHeight = renderWidth * ratio;
+                    if (renderHeight > maxBarcodeHeightMm) {
+                        renderHeight = maxBarcodeHeightMm;
+                        renderWidth = renderHeight / ratio;
+                    }
 
-                        // JsBarcode omits a viewBox by default; add one so CSS mm dimensions scale instead of crop.
-                        const originalWidth = parseFloat(el.getAttribute('width'));
-                        const originalHeight = parseFloat(el.getAttribute('height'));
-                        if (!(originalWidth > 0) || !(originalHeight > 0)) {
-                            throw new Error('invalid barcode dimensions');
-                        }
-
-                        el.setAttribute('viewBox', `0 0 ${originalWidth} ${originalHeight}`);
-                        el.removeAttribute('width');
-                        el.removeAttribute('height');
-
-                        const ratio = originalHeight / originalWidth;
-                        let renderWidth = contentWidthMm;
-                        let renderHeight = renderWidth * ratio;
-                        if (renderHeight > maxBarcodeHeightMm) {
-                            renderHeight = maxBarcodeHeightMm;
-                            renderWidth = renderHeight / ratio;
-                        }
-
+                    barcodeImages.forEach(el => {
+                        el.src = dataUrl;
                         el.style.width = renderWidth + 'mm';
                         el.style.height = renderHeight + 'mm';
-                    } catch (e) {
-                        failed = true;
+                    });
+                } catch (e) {
+                    failed = true;
+                    barcodeImages.forEach(el => {
                         el.style.display = 'none';
-                    }
-                });
+                    });
+                }
 
                 if (failed) {
                     const warning = document.createElement('div');

@@ -117,6 +117,7 @@
                             <tr>
                                 <th>الاسم</th>
                                 <th>النوع</th>
+                                <th>الاتجاه</th>
                                 <th>المقاس (عرض × طول)</th>
                                 <th>الهوامش (أعلى/أسفل/يسار/يمين)</th>
                                 <th>افتراضي</th>
@@ -129,7 +130,20 @@
                             <tr>
                                 <td>@layout.Name</td>
                                 <td>@(layout.DocumentType == POS.Web.Models.Enums.PaperLayoutType.Receipt ? "فاتورة حرارية" : "ملصق باركود")</td>
-                                <td>@layout.WidthMm.ToString("0.##") مم × @(layout.HeightMm.HasValue ? layout.HeightMm.Value.ToString("0.##") + " مم" : "تلقائي")</td>
+                                <td>
+                                    @(layout.Orientation == POS.Web.Models.Enums.PaperOrientation.Landscape ? "عرضي" : "طولي")
+                                    @if (layout.Orientation == POS.Web.Models.Enums.PaperOrientation.Landscape && !layout.HeightMm.HasValue)
+                                    {
+                                        <span class="text-muted small d-block">لا يؤثر مع الطول التلقائي</span>
+                                    }
+                                </td>
+                                <td>
+                                    @layout.WidthMm.ToString("0.##") مم × @(layout.HeightMm.HasValue ? layout.HeightMm.Value.ToString("0.##") + " مم" : "تلقائي")
+                                    @if (layout.IsLandscapeEffective)
+                                    {
+                                        <div class="text-muted small">المطبوع فعلياً: @layout.EffectiveWidthMm.ToString("0.##") × @layout.EffectiveHeightMm!.Value.ToString("0.##") مم</div>
+                                    }
+                                </td>
                                 <td>@layout.MarginTopMm.ToString("0.##") / @layout.MarginBottomMm.ToString("0.##") / @layout.MarginLeftMm.ToString("0.##") / @layout.MarginRightMm.ToString("0.##") مم</td>
                                 <td>
                                     @if (layout.IsDefault)
