@@ -80,7 +80,7 @@ public class ProductsController(
             }
 
             var request = new ProductCreateRequest(
-                model.Barcode, model.SKU, model.Name, model.CategoryId, model.SupplierId,
+                model.Barcode, model.SKU, model.Name, model.CategoryIds, model.SupplierId,
                 model.CostPrice, model.SellingPrice, model.MinimumSellingPrice,
                 model.InitialStockQuantity, model.MinimumStockLevel, model.StoreId, model.Location,
                 imageUrl, imagePublicId);
@@ -111,7 +111,7 @@ public class ProductsController(
             Barcode = product.Barcode,
             SKU = product.SKU,
             Name = product.Name,
-            CategoryId = product.CategoryId,
+            CategoryIds = product.Categories.Select(c => c.Id).ToList(),
             SupplierId = product.SupplierId,
             StoreId = product.StoreId,
             Location = product.Location,
@@ -145,7 +145,7 @@ public class ProductsController(
         try
         {
             await productService.UpdateDetailsAsync(
-                id, model.Barcode, model.SKU, model.Name, model.CategoryId, model.SupplierId, model.MinimumStockLevel,
+                id, model.Barcode, model.SKU, model.Name, model.CategoryIds, model.SupplierId, model.MinimumStockLevel,
                 this.GetCurrentUserId(), model.StoreId, model.Location);
             await productService.UpdatePricingAsync(id, model.CostPrice, model.SellingPrice, model.MinimumSellingPrice, this.GetCurrentUserId(), "تعديل يدوي");
 
@@ -194,7 +194,8 @@ public class ProductsController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> QuickCreate([FromBody] QuickCreateProductRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.Barcode) || string.IsNullOrWhiteSpace(request.Name) || request.CategoryId <= 0)
+        if (string.IsNullOrWhiteSpace(request.Barcode) || string.IsNullOrWhiteSpace(request.Name)
+            || request.CategoryIds is null || request.CategoryIds.Count == 0)
         {
             return BadRequest(new { message = "الباركود والاسم والفئة مطلوبة." });
         }
@@ -203,7 +204,7 @@ public class ProductsController(
         {
             var product = await productService.CreateAsync(
                 new ProductCreateRequest(
-                    request.Barcode.Trim(), request.SKU, request.Name.Trim(), request.CategoryId, request.SupplierId,
+                    request.Barcode.Trim(), request.SKU, request.Name.Trim(), request.CategoryIds, request.SupplierId,
                     request.CostPrice, request.SellingPrice, request.MinimumSellingPrice, 0, request.MinimumStockLevel,
                     request.StoreId, request.Location),
                 this.GetCurrentUserId());
@@ -328,13 +329,13 @@ public class ProductsController(
 
     private async Task PopulateFormLookupsAsync(ProductFormViewModel model)
     {
-        model.Categories = await categoryService.GetAllAsync();
+        model.Categories = await categoryService.GetAllAsync(includeInactive: true);
         model.Suppliers = await supplierService.GetAllAsync();
         model.Stores = await storeService.GetAllAsync();
     }
 }
 
 public record QuickCreateProductRequest(
-    string Barcode, string? SKU, string Name, int CategoryId,
+    string Barcode, string? SKU, string Name, List<int>? CategoryIds,
     decimal CostPrice, decimal SellingPrice, decimal MinimumSellingPrice, int MinimumStockLevel,
     int? SupplierId = null, int? StoreId = null, string? Location = null);

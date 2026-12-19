@@ -50,6 +50,14 @@
     <div class="col-md-3">
         <div class="card h-100">
             <div class="card-body">
+                <div class="text-muted small">الفئات</div>
+                <div class="fs-6">@(Model.Categories.Count > 0 ? string.Join("، ", Model.Categories.Select(c => c.Name)) : "غير محدد")</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card h-100">
+            <div class="card-body">
                 <div class="text-muted small">الفرع والموقع</div>
                 <div class="fs-6">@(Model.Store?.Name ?? "غير محدد")</div>
                 @if (!string.IsNullOrWhiteSpace(Model.Location))

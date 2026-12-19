@@ -9,8 +9,7 @@ public class Product
     public string? SKU { get; set; }
     public string Name { get; set; } = string.Empty;
 
-    public int CategoryId { get; set; }
-    public Category? Category { get; set; }
+    public ICollection<Category> Categories { get; set; } = new List<Category>();
 
     public int? SupplierId { get; set; }
     public Supplier? Supplier { get; set; }

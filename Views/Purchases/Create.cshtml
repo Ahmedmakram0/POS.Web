@@ -102,8 +102,8 @@
                 </div>
                 <div class="row g-2">
                     <div class="col-6">
-                        <label class="form-label">الفئة</label>
-                        <select id="qaCategory" class="form-select">
+                        <label class="form-label">الفئات</label>
+                        <select id="qaCategory" class="form-select" multiple size="4" data-category-picker data-placeholder-text="لم يتم اختيار فئات بعد">
                             @foreach (var c in Model.Categories)
                             {
                                 <option value="@c.Id">@c.Name</option>
@@ -255,7 +255,7 @@
             barcode: document.getElementById('qaBarcode').value.trim(),
             sku: document.getElementById('qaSku').value.trim() || null,
             name: document.getElementById('qaName').value.trim(),
-            categoryId: parseInt(document.getElementById('qaCategory').value),
+            categoryIds: Array.from(document.getElementById('qaCategory').selectedOptions).map(o => parseInt(o.value)),
             storeId: document.getElementById('qaStore').value ? parseInt(document.getElementById('qaStore').value) : null,
             location: document.getElementById('qaLocation').value.trim() || null,
             costPrice: parseFloat(document.getElementById('qaCostPrice').value) || 0,
@@ -265,7 +265,7 @@
             supplierId: supplierSelect.value ? parseInt(supplierSelect.value) : null,
         };
 
-        if (!payload.barcode || !payload.name || !payload.categoryId) {
+        if (!payload.barcode || !payload.name || payload.categoryIds.length === 0) {
             errorBox.textContent = 'الباركود والاسم والفئة مطلوبة.';
             errorBox.classList.remove('d-none');
             return;
@@ -291,6 +291,12 @@
         document.getElementById('qaBarcode').value = '';
         document.getElementById('qaSku').value = '';
         document.getElementById('qaName').value = '';
+        const qaCategory = document.getElementById('qaCategory');
+        if (qaCategory.categoryPicker) {
+            qaCategory.categoryPicker.reset();
+        } else {
+            qaCategory.selectedIndex = -1;
+        }
         document.getElementById('qaStore').value = '';
         document.getElementById('qaLocation').value = '';
         document.getElementById('qaCostPrice').value = '0';

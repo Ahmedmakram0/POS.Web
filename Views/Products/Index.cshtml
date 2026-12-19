@@ -86,7 +86,7 @@
                 </td>
                 <td>@product.Barcode</td>
                 <td><a asp-action="Details" asp-route-id="@product.Id">@product.Name</a></td>
-                <td>@product.CategoryName</td>
+                <td>@(product.CategoryNames.Count > 0 ? string.Join("، ", product.CategoryNames) : "-")</td>
                 <td>
                     @product.StoreName
                     @if (!string.IsNullOrWhiteSpace(product.Location))

@@ -13,7 +13,7 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
 {
     public async Task<List<Product>> GetAllAsync(ProductFilter? filter = null)
     {
-        var query = ApplyFilter(db.Products.Include(p => p.Category).Include(p => p.Supplier).Include(p => p.Store), filter);
+        var query = ApplyFilter(db.Products.Include(p => p.Categories).Include(p => p.Supplier).Include(p => p.Store), filter);
         return await query.OrderBy(p => p.Name).ToListAsync();
     }
 
@@ -29,7 +29,7 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
             .OrderBy(p => p.Name)
             .ThenBy(p => p.Id)
             .Select(p => new ProductListItemDto(
-                p.Id, p.Barcode, p.Name, p.Category!.Name, p.Store!.Name, p.Location,
+                p.Id, p.Barcode, p.Name, p.Categories.Select(c => c.Name).ToList(), p.Store!.Name, p.Location,
                 p.SellingPrice, p.StockQuantity, p.MinimumStockLevel, p.Status, p.ImageUrl));
 
     private static IQueryable<Product> ApplyFilter(IQueryable<Product> query, ProductFilter? filter)
@@ -43,7 +43,7 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
 
         if (filter.CategoryId is int categoryId)
         {
-            query = query.Where(p => p.CategoryId == categoryId);
+            query = query.Where(p => p.Categories.Any(c => c.Id == categoryId));
         }
 
         if (filter.StoreId is int storeId)
@@ -69,10 +69,27 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
     }
 
     public Task<Product?> GetByIdAsync(int id) =>
-        db.Products.Include(p => p.Category).Include(p => p.Supplier).Include(p => p.Store).FirstOrDefaultAsync(p => p.Id == id);
+        db.Products.Include(p => p.Categories).Include(p => p.Supplier).Include(p => p.Store).FirstOrDefaultAsync(p => p.Id == id);
 
     public Task<Product?> GetByBarcodeAsync(string barcode) =>
-        db.Products.Include(p => p.Category).Include(p => p.Store).FirstOrDefaultAsync(p => p.Barcode == barcode);
+        db.Products.Include(p => p.Categories).Include(p => p.Store).FirstOrDefaultAsync(p => p.Barcode == barcode);
+
+    private async Task<List<Category>> ResolveCategoriesAsync(IReadOnlyCollection<int>? categoryIds)
+    {
+        var ids = (categoryIds ?? Array.Empty<int>()).Where(id => id > 0).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            throw new InvalidOperationException("At least one category is required.");
+        }
+
+        var categories = await db.Categories.Where(c => ids.Contains(c.Id)).ToListAsync();
+        if (categories.Count != ids.Count)
+        {
+            throw new InvalidOperationException("One or more selected categories were not found.");
+        }
+
+        return categories;
+    }
 
     public async Task<Product> CreateAsync(ProductCreateRequest request, string createdByUserId)
     {
@@ -81,12 +98,14 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
             throw new InvalidOperationException($"Barcode '{request.Barcode}' is already in use.");
         }
 
+        var categories = await ResolveCategoriesAsync(request.CategoryIds);
+
         var product = new Product
         {
             Barcode = request.Barcode,
             SKU = request.SKU,
             Name = request.Name,
-            CategoryId = request.CategoryId,
+            Categories = categories,
             SupplierId = request.SupplierId,
             StoreId = request.StoreId,
             Location = request.Location,
@@ -132,7 +151,7 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
             createdByUserId, "ProductCreated", nameof(Product), product.Id.ToString(),
             newValue: JsonSerializer.Serialize(new
             {
-                product.Barcode, product.Name, product.CategoryId, product.SupplierId, product.StoreId,
+                product.Barcode, product.Name, CategoryIds = categories.Select(c => c.Id).OrderBy(id => id).ToList(), product.SupplierId, product.StoreId,
                 product.CostPrice, product.SellingPrice, product.MinimumSellingPrice, product.StockQuantity, product.MinimumStockLevel,
             }));
 
@@ -140,10 +159,10 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
     }
 
     public async Task<Product> UpdateDetailsAsync(
-        int id, string barcode, string? sku, string name, int categoryId, int? supplierId, int minimumStockLevel,
+        int id, string barcode, string? sku, string name, IReadOnlyCollection<int> categoryIds, int? supplierId, int minimumStockLevel,
         string changedByUserId, int? storeId = null, string? location = null)
     {
-        var product = await db.Products.FirstOrDefaultAsync(p => p.Id == id)
+        var product = await db.Products.Include(p => p.Categories).FirstOrDefaultAsync(p => p.Id == id)
             ?? throw new KeyNotFoundException($"Product {id} not found.");
 
         if (barcode != product.Barcode && await db.Products.AnyAsync(p => p.Barcode == barcode && p.Id != id))
@@ -151,16 +170,28 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
             throw new InvalidOperationException($"Barcode '{barcode}' is already in use.");
         }
 
+        var categories = await ResolveCategoriesAsync(categoryIds);
+
         var oldValues = JsonSerializer.Serialize(new
         {
-            product.Barcode, product.SKU, product.Name, product.CategoryId, product.SupplierId, product.MinimumStockLevel,
-            product.StoreId, product.Location,
+            product.Barcode, product.SKU, product.Name,
+            CategoryIds = product.Categories.Select(c => c.Id).OrderBy(c => c).ToList(),
+            product.SupplierId, product.MinimumStockLevel, product.StoreId, product.Location,
         });
+
+        var targetIds = categories.Select(c => c.Id).ToHashSet();
+        foreach (var existing in product.Categories.Where(c => !targetIds.Contains(c.Id)).ToList())
+        {
+            product.Categories.Remove(existing);
+        }
+        foreach (var category in categories.Where(c => product.Categories.All(existing => existing.Id != c.Id)))
+        {
+            product.Categories.Add(category);
+        }
 
         product.Barcode = barcode;
         product.SKU = sku;
         product.Name = name;
-        product.CategoryId = categoryId;
         product.SupplierId = supplierId;
         product.MinimumStockLevel = minimumStockLevel;
         product.StoreId = storeId;
@@ -174,8 +205,9 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
             oldValue: oldValues,
             newValue: JsonSerializer.Serialize(new
             {
-                product.Barcode, product.SKU, product.Name, product.CategoryId, product.SupplierId, product.MinimumStockLevel,
-                product.StoreId, product.Location,
+                product.Barcode, product.SKU, product.Name,
+                CategoryIds = product.Categories.Select(c => c.Id).OrderBy(c => c).ToList(),
+                product.SupplierId, product.MinimumStockLevel, product.StoreId, product.Location,
             }));
         return product;
     }

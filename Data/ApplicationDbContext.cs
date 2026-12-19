@@ -13,6 +13,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     }
 
     public DbSet<Category> Categories => Set<Category>();
+    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<Store> Stores => Set<Store>();
     public DbSet<Product> Products => Set<Product>();
@@ -55,10 +56,22 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             e.Property(p => p.CostPrice).HasPrecision(18, 2);
             e.Property(p => p.SellingPrice).HasPrecision(18, 2);
             e.Property(p => p.MinimumSellingPrice).HasPrecision(18, 2);
-            e.HasOne(p => p.Category).WithMany(c => c.Products).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(p => p.Supplier).WithMany(s => s.Products).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(p => p.Store).WithMany(s => s.Products).OnDelete(DeleteBehavior.Restrict);
         });
+
+        builder.Entity<ProductCategory>(e =>
+        {
+            e.HasKey(pc => new { pc.ProductId, pc.CategoryId });
+            e.HasIndex(pc => pc.CategoryId);
+        });
+
+        builder.Entity<Product>()
+            .HasMany(p => p.Categories)
+            .WithMany(c => c.Products)
+            .UsingEntity<ProductCategory>(
+                r => r.HasOne(pc => pc.Category).WithMany().HasForeignKey(pc => pc.CategoryId).OnDelete(DeleteBehavior.Restrict),
+                l => l.HasOne(pc => pc.Product).WithMany().HasForeignKey(pc => pc.ProductId).OnDelete(DeleteBehavior.Cascade));
 
         builder.Entity<ProductPriceHistory>(e =>
         {

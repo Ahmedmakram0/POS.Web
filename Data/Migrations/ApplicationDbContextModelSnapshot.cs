@@ -546,9 +546,6 @@ namespace POS.Web.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
 
-                    b.Property<int>("CategoryId")
-                        .HasColumnType("int");
-
                     b.Property<decimal>("CostPrice")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -603,8 +600,6 @@ namespace POS.Web.Data.Migrations
                     b.HasIndex("Barcode")
                         .IsUnique();
 
-                    b.HasIndex("CategoryId");
-
                     b.HasIndex("Name");
 
                     b.HasIndex("SKU");
@@ -614,6 +609,21 @@ namespace POS.Web.Data.Migrations
                     b.HasIndex("SupplierId");
 
                     b.ToTable("Products");
+                });
+
+            modelBuilder.Entity("POS.Web.Models.Entities.ProductCategory", b =>
+                {
+                    b.Property<int>("ProductId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ProductId", "CategoryId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.ToTable("ProductCategories");
                 });
 
             modelBuilder.Entity("POS.Web.Models.Entities.ProductPriceHistory", b =>
@@ -1360,12 +1370,6 @@ namespace POS.Web.Data.Migrations
 
             modelBuilder.Entity("POS.Web.Models.Entities.Product", b =>
                 {
-                    b.HasOne("POS.Web.Models.Entities.Category", "Category")
-                        .WithMany("Products")
-                        .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("POS.Web.Models.Entities.Store", "Store")
                         .WithMany("Products")
                         .HasForeignKey("StoreId")
@@ -1376,11 +1380,28 @@ namespace POS.Web.Data.Migrations
                         .HasForeignKey("SupplierId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.Navigation("Category");
-
                     b.Navigation("Store");
 
                     b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("POS.Web.Models.Entities.ProductCategory", b =>
+                {
+                    b.HasOne("POS.Web.Models.Entities.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("POS.Web.Models.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("POS.Web.Models.Entities.ProductPriceHistory", b =>
@@ -1502,11 +1523,6 @@ namespace POS.Web.Data.Migrations
                     b.Navigation("PurchaseInvoice");
 
                     b.Navigation("Supplier");
-                });
-
-            modelBuilder.Entity("POS.Web.Models.Entities.Category", b =>
-                {
-                    b.Navigation("Products");
                 });
 
             modelBuilder.Entity("POS.Web.Models.Entities.Customer", b =>

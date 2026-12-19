@@ -9,7 +9,7 @@ public record ProductCreateRequest(
     string Barcode,
     string? SKU,
     string Name,
-    int CategoryId,
+    IReadOnlyCollection<int> CategoryIds,
     int? SupplierId,
     decimal CostPrice,
     decimal SellingPrice,
@@ -24,7 +24,7 @@ public record ProductCreateRequest(
 public record ProductFilter(string? Search = null, int? CategoryId = null, bool IncludeInactive = false, bool OnlyLowStock = false, int? StoreId = null);
 
 public record ProductListItemDto(
-    int Id, string Barcode, string Name, string? CategoryName, string? StoreName, string? Location,
+    int Id, string Barcode, string Name, List<string> CategoryNames, string? StoreName, string? Location,
     decimal SellingPrice, int StockQuantity, int MinimumStockLevel, EntityStatus Status, string? ImageUrl);
 
 public interface IProductService
@@ -38,7 +38,7 @@ public interface IProductService
     Task<Product> CreateAsync(ProductCreateRequest request, string createdByUserId);
 
     Task<Product> UpdateDetailsAsync(
-        int id, string barcode, string? sku, string name, int categoryId, int? supplierId, int minimumStockLevel,
+        int id, string barcode, string? sku, string name, IReadOnlyCollection<int> categoryIds, int? supplierId, int minimumStockLevel,
         string changedByUserId, int? storeId = null, string? location = null);
 
     /// <summary>Updates pricing and records a closed-out entry in the product's price history.</summary>

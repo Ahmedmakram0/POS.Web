@@ -4,7 +4,7 @@ using POS.Web.Models.Enums;
 
 namespace POS.Web.ViewModels;
 
-public class ProductFormViewModel
+public class ProductFormViewModel : IValidatableObject
 {
     public int Id { get; set; }
 
@@ -19,9 +19,8 @@ public class ProductFormViewModel
     [Display(Name = "اسم المنتج")]
     public string Name { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "الفئة مطلوبة")]
-    [Display(Name = "الفئة")]
-    public int CategoryId { get; set; }
+    [Display(Name = "الفئات")]
+    public List<int> CategoryIds { get; set; } = new();
 
     [Display(Name = "المورد")]
     public int? SupplierId { get; set; }
@@ -58,6 +57,14 @@ public class ProductFormViewModel
     public List<Category> Categories { get; set; } = new();
     public List<Supplier> Suppliers { get; set; } = new();
     public List<Store> Stores { get; set; } = new();
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (CategoryIds is null || CategoryIds.Count == 0)
+        {
+            yield return new ValidationResult("يجب اختيار فئة واحدة على الأقل.", new[] { nameof(CategoryIds) });
+        }
+    }
 }
 
 public class StockAdjustmentFormViewModel
