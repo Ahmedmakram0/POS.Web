@@ -25,9 +25,16 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllersWithViews(options => options.Filters.Add<PageAccessFilter>())
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    // Local development fallback only. Production must supply the connection string via
+    // environment variables or user-secrets (never committed to source control).
+    connectionString = "Server=localhost;Database=POSWebDb;User Id=posweb;Password=posweb;TrustServerCertificate=True";
+}
+
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")
-        ?? "Server=localhost;Database=POSWebDb;User Id=posweb;Password=posweb;TrustServerCertificate=True"));
+    options.UseSqlServer(connectionString));
 
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
     {

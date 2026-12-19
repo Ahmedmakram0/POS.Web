@@ -57,7 +57,7 @@ public class PurchasesController(
         {
             var request = new CreatePurchaseInvoiceRequest(
                 model.SupplierId,
-                items.Select(i => new PurchaseItemRequest(i.ProductId, i.Quantity, i.UnitCostPrice)).ToList(),
+                items.Select(i => new PurchaseItemRequest(i.ProductId, i.Quantity, i.UnitCostPrice, i.SellingPrice)).ToList(),
                 model.AmountPaidNow,
                 model.PaymentMethod,
                 model.SupplierInvoiceReference);

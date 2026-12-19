@@ -9,6 +9,10 @@ public class PurchaseInvoiceItemFormViewModel
     public int ProductId { get; set; }
     public int Quantity { get; set; }
     public decimal UnitCostPrice { get; set; }
+
+    [Range(0, double.MaxValue, ErrorMessage = "يجب أن يكون سعر البيع صفر أو أكثر")]
+    [Display(Name = "سعر البيع")]
+    public decimal SellingPrice { get; set; }
 }
 
 public class PurchaseInvoiceFormViewModel

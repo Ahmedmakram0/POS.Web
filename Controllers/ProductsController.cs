@@ -176,7 +176,7 @@ public class ProductsController(
     [HttpGet]
     public async Task<IActionResult> GenerateBarcode()
     {
-        var random = new Random();
+        var random = Random.Shared;
         string barcode;
         do
         {
@@ -212,6 +212,7 @@ public class ProductsController(
             return Json(new
             {
                 id = product.Id, name = product.Name, barcode = product.Barcode, costPrice = product.CostPrice,
+                sellingPrice = product.SellingPrice,
             });
         }
         catch (InvalidOperationException ex)
@@ -241,6 +242,7 @@ public class ProductsController(
         return Json(new
         {
             id = product.Id, name = product.Name, barcode = product.Barcode, costPrice = product.CostPrice,
+            sellingPrice = product.SellingPrice,
         });
     }
 

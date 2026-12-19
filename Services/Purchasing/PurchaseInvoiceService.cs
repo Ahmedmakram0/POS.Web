@@ -116,10 +116,40 @@ public class PurchaseInvoiceService(
                 ProductId = item.ProductId,
                 Quantity = item.Quantity,
                 UnitCostPrice = item.UnitCostPrice,
+                SellingPrice = item.SellingPrice,
                 LineTotal = item.Quantity * item.UnitCostPrice,
             });
 
             product.CostPrice = item.UnitCostPrice;
+
+            // Register the sell price; raise the product's stored sell price only when the new
+            // value is higher than what is already saved.
+            if (item.SellingPrice > product.SellingPrice)
+            {
+                var now = DateTime.UtcNow;
+                product.SellingPrice = item.SellingPrice;
+
+                var openHistory = await db.ProductPriceHistories
+                    .Where(h => h.ProductId == product.Id && h.EffectiveTo == null)
+                    .OrderByDescending(h => h.EffectiveFrom)
+                    .FirstOrDefaultAsync();
+                if (openHistory is not null)
+                {
+                    openHistory.EffectiveTo = now;
+                }
+
+                db.ProductPriceHistories.Add(new ProductPriceHistory
+                {
+                    ProductId = product.Id,
+                    CostPrice = product.CostPrice,
+                    SellingPrice = product.SellingPrice,
+                    MinimumSellingPrice = product.MinimumSellingPrice,
+                    EffectiveFrom = now,
+                    ChangedByUserId = createdByUserId,
+                    ChangeReason = "تحديث سعر البيع من فاتورة شراء",
+                });
+            }
+
             product.UpdatedAt = DateTime.UtcNow;
 
             await inventory.AdjustStockAsync(

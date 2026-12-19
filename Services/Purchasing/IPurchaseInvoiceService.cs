@@ -5,7 +5,7 @@ using POS.Web.ViewModels;
 
 namespace POS.Web.Services.Purchasing;
 
-public record PurchaseItemRequest(int ProductId, int Quantity, decimal UnitCostPrice);
+public record PurchaseItemRequest(int ProductId, int Quantity, decimal UnitCostPrice, decimal SellingPrice = 0);
 
 public record CreatePurchaseInvoiceRequest(
     int SupplierId,

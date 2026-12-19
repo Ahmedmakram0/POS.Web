@@ -53,6 +53,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             e.HasIndex(p => p.Barcode).IsUnique();
             e.HasIndex(p => p.SKU);
             e.HasIndex(p => p.Name);
+            e.HasIndex(p => p.Status);
             e.Property(p => p.CostPrice).HasPrecision(18, 2);
             e.Property(p => p.SellingPrice).HasPrecision(18, 2);
             e.Property(p => p.MinimumSellingPrice).HasPrecision(18, 2);
@@ -79,16 +80,20 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             e.Property(p => p.SellingPrice).HasPrecision(18, 2);
             e.Property(p => p.MinimumSellingPrice).HasPrecision(18, 2);
             e.HasOne(p => p.Product).WithMany(p => p.PriceHistory).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(p => new { p.ProductId, p.EffectiveFrom });
         });
 
         builder.Entity<StockMovement>(e =>
         {
+            e.HasIndex(s => new { s.ProductId, s.CreatedAt });
             e.HasOne(s => s.Product).WithMany(p => p.StockMovements).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<Sale>(e =>
         {
             e.HasIndex(s => s.InvoiceNumber).IsUnique();
+            e.HasIndex(s => s.CreatedAt);
+            e.HasIndex(s => new { s.Status, s.CreatedAt });
             e.Property(s => s.SubtotalBeforeDiscount).HasPrecision(18, 2);
             e.Property(s => s.TotalDiscount).HasPrecision(18, 2);
             e.Property(s => s.Total).HasPrecision(18, 2);
@@ -100,6 +105,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<SaleItem>(e =>
         {
+            e.HasIndex(s => s.ProductId);
             e.Property(s => s.OriginalUnitPrice).HasPrecision(18, 2);
             e.Property(s => s.DiscountValue).HasPrecision(18, 2);
             e.Property(s => s.DiscountAmountPerUnit).HasPrecision(18, 2);
@@ -145,6 +151,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<CustomerCreditTransaction>(e =>
         {
+            e.HasIndex(c => new { c.CustomerId, c.CreatedAt });
             e.Property(c => c.Amount).HasPrecision(18, 2);
             e.Property(c => c.BalanceAfter).HasPrecision(18, 2);
             e.HasOne(c => c.Customer).WithMany(c => c.CreditTransactions).OnDelete(DeleteBehavior.Restrict);
@@ -154,6 +161,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<PurchaseInvoice>(e =>
         {
             e.HasIndex(p => p.InvoiceNumber).IsUnique();
+            e.HasIndex(p => p.CreatedAt);
+            e.HasIndex(p => p.Status);
             e.Property(p => p.Total).HasPrecision(18, 2);
             e.Property(p => p.AmountPaid).HasPrecision(18, 2);
             e.Property(p => p.OutstandingAmount).HasPrecision(18, 2);
@@ -163,6 +172,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<PurchaseItem>(e =>
         {
             e.Property(p => p.UnitCostPrice).HasPrecision(18, 2);
+            e.Property(p => p.SellingPrice).HasPrecision(18, 2);
             e.Property(p => p.LineTotal).HasPrecision(18, 2);
             e.HasOne(p => p.PurchaseInvoice).WithMany(p => p.Items).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(p => p.Product).WithMany().OnDelete(DeleteBehavior.Restrict);
@@ -190,8 +200,15 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<FinancialTransaction>(e =>
         {
+            e.HasIndex(f => f.CreatedAt);
+            e.HasIndex(f => new { f.FinancialAccountId, f.CreatedAt });
             e.Property(f => f.Amount).HasPrecision(18, 2);
             e.HasOne(f => f.FinancialAccount).WithMany(a => a.Transactions).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<AuditLog>(e =>
+        {
+            e.HasIndex(a => a.CreatedAt);
         });
 
         builder.Entity<ApplicationUser>(e =>

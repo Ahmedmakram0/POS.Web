@@ -108,6 +108,11 @@ public class CustomerService(ApplicationDbContext db, IFinancialAccountService f
         await CustomerLedger.LockCustomerAsync(Db, customerId);
         var currentBalance = await GetBalanceAsync(customerId);
 
+        if (amount > currentBalance)
+        {
+            throw new InvalidOperationException("المبلغ يتجاوز الرصيد المستحق على العميل.");
+        }
+
         var creditTransaction = new CustomerCreditTransaction
         {
             CustomerId = customerId,

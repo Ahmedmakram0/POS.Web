@@ -15,7 +15,7 @@ public class LoginViewModel
     public string Password { get; set; } = string.Empty;
 
     [Display(Name = "تذكرني")]
-    public bool RememberMe { get; set; }
+    public bool? RememberMe { get; set; }
 
     public string? ReturnUrl { get; set; }
 }

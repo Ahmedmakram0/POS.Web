@@ -63,7 +63,7 @@ public class SaleService(
             .OrderByDescending(s => s.CreatedAt)
             .ThenByDescending(s => s.Id)
             .Select(s => new SaleListItemDto(
-                s.Id, s.InvoiceNumber, s.CreatedAt, s.Customer!.Name,
+                s.Id, s.InvoiceNumber, s.CreatedAt, s.Customer != null ? s.Customer.Name : null,
                 s.Total, s.Status, s.Items.Any(i => i.MinimumPriceOverridden)));
     }
 

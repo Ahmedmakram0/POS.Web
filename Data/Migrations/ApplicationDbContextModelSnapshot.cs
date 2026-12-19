@@ -17,7 +17,7 @@ namespace POS.Web.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.0")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -189,6 +189,8 @@ namespace POS.Web.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAt");
+
                     b.ToTable("AuditLogs");
                 });
 
@@ -340,9 +342,9 @@ namespace POS.Web.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CustomerId");
-
                     b.HasIndex("SaleId");
+
+                    b.HasIndex("CustomerId", "CreatedAt");
 
                     b.ToTable("CustomerCreditTransactions");
                 });
@@ -501,7 +503,9 @@ namespace POS.Web.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("FinancialAccountId");
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("FinancialAccountId", "CreatedAt");
 
                     b.ToTable("FinancialTransactions");
                 });
@@ -604,6 +608,8 @@ namespace POS.Web.Data.Migrations
 
                     b.HasIndex("SKU");
 
+                    b.HasIndex("Status");
+
                     b.HasIndex("StoreId");
 
                     b.HasIndex("SupplierId");
@@ -667,7 +673,7 @@ namespace POS.Web.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProductId");
+                    b.HasIndex("ProductId", "EffectiveFrom");
 
                     b.ToTable("ProductPriceHistories");
                 });
@@ -714,8 +720,12 @@ namespace POS.Web.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAt");
+
                     b.HasIndex("InvoiceNumber")
                         .IsUnique();
+
+                    b.HasIndex("Status");
 
                     b.HasIndex("SupplierId");
 
@@ -742,6 +752,10 @@ namespace POS.Web.Data.Migrations
 
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
+
+                    b.Property<decimal>("SellingPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<decimal>("UnitCostPrice")
                         .HasPrecision(18, 2)
@@ -914,10 +928,14 @@ namespace POS.Web.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAt");
+
                     b.HasIndex("CustomerId");
 
                     b.HasIndex("InvoiceNumber")
                         .IsUnique();
+
+                    b.HasIndex("Status", "CreatedAt");
 
                     b.ToTable("Sales");
                 });
@@ -985,6 +1003,8 @@ namespace POS.Web.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ProductId");
+
                     b.HasIndex("SaleId");
 
                     b.ToTable("SaleItems");
@@ -1028,7 +1048,7 @@ namespace POS.Web.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProductId");
+                    b.HasIndex("ProductId", "CreatedAt");
 
                     b.ToTable("StockMovements");
                 });
