@@ -17,6 +17,8 @@ public class SettingsService(
     IAuditService audit,
     IHttpContextAccessor httpContextAccessor) : ISettingsService
 {
+    private static readonly JsonSerializerOptions PrintPartsJsonOptions = new() { PropertyNameCaseInsensitive = true };
+
     private string CurrentUserId => httpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "system";
 
     public Task<SystemSettings> GetSystemSettingsAsync() => GetOrCreateAsync(db.SystemSettings);
@@ -269,6 +271,87 @@ public class SettingsService(
             CurrentUserId, "PaperLayoutDeleted", nameof(PaperLayout), id.ToString(),
             oldValue: values);
         return null;
+    }
+
+    public async Task<List<PrintPartSelection>> GetPrintPartsAsync(PaperLayoutType documentType)
+    {
+        if (!Enum.IsDefined(documentType))
+        {
+            return [];
+        }
+
+        var setting = await db.PrintPartSettings.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.DocumentType == documentType);
+        if (setting is null || string.IsNullOrWhiteSpace(setting.PartsJson))
+        {
+            return PrintPartCatalog.DefaultSelection(documentType);
+        }
+
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<List<PrintPartSelection>>(setting.PartsJson, PrintPartsJsonOptions);
+            return PrintPartCatalog.Normalize(documentType, parsed);
+        }
+        catch (JsonException)
+        {
+            return PrintPartCatalog.DefaultSelection(documentType);
+        }
+    }
+
+    public async Task<string?> SavePrintPartsAsync(PaperLayoutType documentType, string partsJson)
+    {
+        if (!Enum.IsDefined(documentType))
+        {
+            return "نوع المستند غير صحيح.";
+        }
+
+        List<PrintPartSelection>? parsed;
+        try
+        {
+            parsed = string.IsNullOrWhiteSpace(partsJson)
+                ? null
+                : JsonSerializer.Deserialize<List<PrintPartSelection>>(partsJson, PrintPartsJsonOptions);
+        }
+        catch (JsonException)
+        {
+            return "بيانات أجزاء الطباعة غير صحيحة.";
+        }
+
+        if (parsed is null)
+        {
+            return "بيانات أجزاء الطباعة غير صحيحة.";
+        }
+
+        var normalized = PrintPartCatalog.Normalize(documentType, parsed);
+        var entity = await db.PrintPartSettings.FirstOrDefaultAsync(p => p.DocumentType == documentType);
+        var oldValues = entity?.PartsJson ?? JsonSerializer.Serialize(PrintPartCatalog.DefaultSelection(documentType));
+
+        if (entity is null)
+        {
+            entity = new PrintPartSetting { DocumentType = documentType };
+            db.PrintPartSettings.Add(entity);
+        }
+
+        entity.PartsJson = JsonSerializer.Serialize(normalized);
+        entity.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+
+        await audit.LogAsync(
+            CurrentUserId, "PrintPartsUpdated", nameof(PrintPartSetting), documentType.ToString(),
+            oldValue: oldValues,
+            newValue: entity.PartsJson);
+        return null;
+    }
+
+    public Task<string?> ResetPrintPartsAsync(PaperLayoutType documentType)
+    {
+        if (!Enum.IsDefined(documentType))
+        {
+            return Task.FromResult<string?>("نوع المستند غير صحيح.");
+        }
+
+        var defaults = PrintPartCatalog.DefaultSelection(documentType);
+        return SavePrintPartsAsync(documentType, JsonSerializer.Serialize(defaults));
     }
 
     private static string? ValidatePaperLayout(PaperLayout model)

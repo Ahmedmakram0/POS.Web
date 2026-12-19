@@ -599,6 +599,32 @@ namespace POS.Web.Data.Migrations
                     b.ToTable("Payments");
                 });
 
+            modelBuilder.Entity("POS.Web.Models.Entities.PrintPartSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DocumentType")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PartsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentType")
+                        .IsUnique();
+
+                    b.ToTable("PrintPartSettings");
+                });
+
             modelBuilder.Entity("POS.Web.Models.Entities.Product", b =>
                 {
                     b.Property<int>("Id")

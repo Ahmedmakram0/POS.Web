@@ -44,6 +44,7 @@ public class SalesController(ISaleService saleService, ApplicationDbContext db, 
         ViewData["ReceiptSettings"] = await settingsService.GetReceiptSettingsAsync();
         ViewData["SystemSettings"] = await settingsService.GetSystemSettingsAsync();
         ViewData["PaperLayout"] = await settingsService.GetDefaultPaperLayoutAsync(PaperLayoutType.Receipt);
+        ViewData["PrintParts"] = await settingsService.GetPrintPartsAsync(PaperLayoutType.Receipt);
         ViewData["PrintCount"] = await db.SalePrintLogs.CountAsync(l => l.SaleId == id);
 
         var cashier = await userManager.FindByIdAsync(sale.CashierUserId);

@@ -272,6 +272,7 @@ public class ProductsController(
         ViewData["Copies"] = Math.Clamp(copies, 1, 100);
         ViewData["PaperLayout"] = layout;
         ViewData["PaperLayouts"] = layouts;
+        ViewData["PrintParts"] = await settingsService.GetPrintPartsAsync(PaperLayoutType.Label);
         ViewData["BarcodeError"] = BarcodeValidator.TryValidate(product.Barcode, out var barcodeError) ? null : barcodeError;
         return View(product);
     }

@@ -113,4 +113,74 @@ public class SettingsController(ISettingsService settingsService) : Controller
         TempData[error is null ? "Success" : "Error"] = error ?? "تم حذف إعداد الورق.";
         return RedirectToAction(nameof(Index));
     }
+
+    public async Task<IActionResult> PrintParts(PaperLayoutType documentType = PaperLayoutType.Receipt)
+    {
+        if (!Enum.IsDefined(documentType))
+        {
+            return NotFound();
+        }
+
+        return View(await BuildPrintPartsViewModelAsync(documentType));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SavePrintParts(PaperLayoutType documentType, string? partsJson)
+    {
+        if (!Enum.IsDefined(documentType))
+        {
+            TempData["Error"] = "نوع المستند غير صحيح.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var error = await settingsService.SavePrintPartsAsync(documentType, partsJson ?? string.Empty);
+        if (error is not null)
+        {
+            TempData["Error"] = error;
+            return RedirectToAction(nameof(PrintParts), new { documentType });
+        }
+
+        TempData["Success"] = documentType == PaperLayoutType.Label
+            ? "تم حفظ أجزاء ملصق الباركود."
+            : "تم حفظ أجزاء الفاتورة.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResetPrintParts(PaperLayoutType documentType)
+    {
+        if (!Enum.IsDefined(documentType))
+        {
+            TempData["Error"] = "نوع المستند غير صحيح.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var error = await settingsService.ResetPrintPartsAsync(documentType);
+        TempData[error is null ? "Success" : "Error"] = error ?? "تمت استعادة الترتيب الافتراضي لأجزاء الطباعة.";
+        return RedirectToAction(nameof(PrintParts), new { documentType });
+    }
+
+    private async Task<PrintPartsViewModel> BuildPrintPartsViewModelAsync(PaperLayoutType documentType)
+    {
+        var saved = await settingsService.GetPrintPartsAsync(documentType);
+        var savedByKey = saved.ToDictionary(p => p.Key, p => p.Visible, StringComparer.Ordinal);
+
+        return new PrintPartsViewModel
+        {
+            DocumentType = documentType,
+            DocumentTitle = documentType == PaperLayoutType.Label ? "أجزاء ملصق الباركود" : "أجزاء الفاتورة",
+            PreviewLayout = await settingsService.GetDefaultPaperLayoutAsync(documentType),
+            Parts = PrintPartCatalog.GetDefinitions(documentType)
+                .Select(d => new PrintPartOptionViewModel
+                {
+                    Key = d.Key,
+                    Label = d.Label,
+                    IsRequired = d.IsRequired,
+                    IsVisible = d.IsRequired || (savedByKey.TryGetValue(d.Key, out var visible) && visible),
+                })
+                .ToList(),
+        };
+    }
 }

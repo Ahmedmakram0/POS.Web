@@ -5,6 +5,8 @@
     var layout = (PaperLayout)ViewData["PaperLayout"]!;
     var layouts = (List<PaperLayout>)ViewData["PaperLayouts"]!;
     var barcodeError = ViewData["BarcodeError"] as string;
+    var printParts = (List<PrintPartSelection>?)ViewData["PrintParts"] ?? PrintPartCatalog.DefaultSelection(PaperLayoutType.Label);
+    var orderedParts = printParts.Where(p => p.Visible).Select(p => p.Key).ToList();
     var labelWidthMm = layout.EffectiveWidthMm;
     var labelHeightMm = layout.EffectiveHeightMm ?? layout.HeightMm ?? 38m;
     var contentWidthMm = Math.Max(5m, layout.ContentWidthMm);
@@ -146,9 +148,21 @@
             @for (var i = 0; i < copies; i++)
             {
                 <div class="label">
-                    <div class="name">@Model.Name</div>
-                    <div class="barcode-wrap"><img class="barcode" alt="باركود @Model.Name" /></div>
-                    <div class="price">@Model.SellingPrice.ToString("N2")</div>
+                    @foreach (var key in orderedParts)
+                    {
+                        if (key == "name")
+                        {
+                            <div class="name">@Model.Name</div>
+                        }
+                        else if (key == "barcode")
+                        {
+                            <div class="barcode-wrap"><img class="barcode" alt="باركود @Model.Name" /></div>
+                        }
+                        else if (key == "price")
+                        {
+                            <div class="price">@Model.SellingPrice.ToString("N2")</div>
+                        }
+                    }
                 </div>
             }
         </div>
@@ -162,6 +176,7 @@
                 let failed = false;
 
                 const barcodeImages = document.querySelectorAll('.barcode');
+                if (barcodeImages.length === 0) return;
 
                 try {
                     // Render to a high-resolution canvas and print a PNG image. Some thermal

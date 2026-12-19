@@ -27,4 +27,13 @@ public interface ISettingsService
 
     Task<string?> SetDefaultPaperLayoutAsync(int id);
     Task<string?> DeletePaperLayoutAsync(int id);
+
+    /// <summary>Returns the global printed-parts configuration for a document type, in print order.</summary>
+    Task<List<PrintPartSelection>> GetPrintPartsAsync(PaperLayoutType documentType);
+
+    /// <summary>Validates and saves the global printed-parts configuration from a JSON array.</summary>
+    Task<string?> SavePrintPartsAsync(PaperLayoutType documentType, string partsJson);
+
+    /// <summary>Restores all parts visible in the default order for the document type.</summary>
+    Task<string?> ResetPrintPartsAsync(PaperLayoutType documentType);
 }

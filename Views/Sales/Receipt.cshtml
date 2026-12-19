@@ -13,6 +13,10 @@
         && receiptSettings.AutoPrintReceipt
         && !isVoided;
 
+    var printParts = (List<PrintPartSelection>?)ViewData["PrintParts"] ?? PrintPartCatalog.DefaultSelection(PaperLayoutType.Receipt);
+    var orderedParts = printParts.Where(p => p.Visible).Select(p => p.Key).ToList();
+    var separatorBefore = new HashSet<string> { "title", "items", "totals", "payments", "footer" };
+
     string Mm(decimal value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     var widthMm = layout.EffectiveWidthMm;
     var heightMm = layout.EffectiveHeightMm;
@@ -89,115 +93,145 @@
     </div>
 
     <div class="receipt">
-        <div id="reprintBadge" class="banner reprint @(isReprint ? "" : "d-none")">
-            @(isReprint ? $"نسخة معاد طبعها (عدد مرات الطباعة: {printCount})" : "نسخة معاد طبعها")
-        </div>
-
-        @if (isVoided)
+        @for (var i = 0; i < orderedParts.Count; i++)
         {
-            <div class="banner void">فاتورة ملغاة</div>
-            <div class="void-details">
-                @if (!string.IsNullOrWhiteSpace(Model.VoidReason))
+            var key = orderedParts[i];
+            if (i > 0 && separatorBefore.Contains(key))
+            {
+                <hr />
+            }
+
+            if (key == "banners")
+            {
+                <div id="reprintBadge" class="banner reprint @(isReprint ? "" : "d-none")">
+                    @(isReprint ? $"نسخة معاد طبعها (عدد مرات الطباعة: {printCount})" : "نسخة معاد طبعها")
+                </div>
+                @if (isVoided)
                 {
-                    <div>سبب الإلغاء: @Model.VoidReason</div>
+                    <div class="banner void">فاتورة ملغاة</div>
+                    <div class="void-details">
+                        @if (!string.IsNullOrWhiteSpace(Model.VoidReason))
+                        {
+                            <div>سبب الإلغاء: @Model.VoidReason</div>
+                        }
+                        @if (Model.VoidedAt.HasValue)
+                        {
+                            <div>تاريخ الإلغاء: @Clock.ToLocalDateTime(Model.VoidedAt.Value).ToString("yyyy/MM/dd HH:mm")</div>
+                        }
+                    </div>
                 }
-                @if (Model.VoidedAt.HasValue)
+            }
+            else if (key == "logo")
+            {
+                if (!string.IsNullOrWhiteSpace(receiptSettings.LogoUrl))
                 {
-                    <div>تاريخ الإلغاء: @Clock.ToLocalDateTime(Model.VoidedAt.Value).ToString("yyyy/MM/dd HH:mm")</div>
+                    <div class="center">
+                        <img class="logo" src="@receiptSettings.LogoUrl" alt="شعار المتجر" />
+                    </div>
                 }
-            </div>
-        }
-
-        <div class="center">
-            @if (!string.IsNullOrWhiteSpace(receiptSettings.LogoUrl))
-            {
-                <img class="logo" src="@receiptSettings.LogoUrl" alt="شعار المتجر" />
             }
-            <div class="store-name">@systemSettings.StoreName</div>
-            @if (!string.IsNullOrWhiteSpace(systemSettings.StoreAddress))
+            else if (key == "store")
             {
-                <div>@systemSettings.StoreAddress</div>
+                <div class="center">
+                    <div class="store-name">@systemSettings.StoreName</div>
+                    @if (!string.IsNullOrWhiteSpace(systemSettings.StoreAddress))
+                    {
+                        <div>@systemSettings.StoreAddress</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(systemSettings.StorePhone))
+                    {
+                        <div>@systemSettings.StorePhone</div>
+                    }
+                </div>
             }
-            @if (!string.IsNullOrWhiteSpace(systemSettings.StorePhone))
+            else if (key == "tax")
             {
-                <div>@systemSettings.StorePhone</div>
-            }
-            @if (!string.IsNullOrWhiteSpace(receiptSettings.TaxInfo))
-            {
-                <div>@receiptSettings.TaxInfo</div>
-            }
-        </div>
-
-        <hr />
-
-        <div class="center fw-bold">@receiptSettings.ReceiptTitle</div>
-        <table>
-            <tr><td>رقم الفاتورة</td><td style="text-align:left">@Model.InvoiceNumber</td></tr>
-            <tr><td>التاريخ</td><td style="text-align:left">@Clock.ToLocalDateTime(Model.CreatedAt).ToString("yyyy/MM/dd HH:mm")</td></tr>
-            <tr><td>الكاشير</td><td style="text-align:left">@cashierName</td></tr>
-            @if (Model.Customer is not null)
-            {
-                <tr><td>العميل</td><td style="text-align:left">@Model.Customer.Name</td></tr>
-            }
-            @if (isVoided && Model.VoidedAt.HasValue)
-            {
-                <tr><td>حالة الفاتورة</td><td style="text-align:left">ملغاة</td></tr>
-            }
-        </table>
-
-        <hr />
-
-        <table class="items">
-            <thead>
-                <tr>
-                    <td>الصنف</td>
-                    <td>كمية</td>
-                    <td>سعر</td>
-                    <td style="text-align:left">إجمالي</td>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var item in Model.Items)
+                if (!string.IsNullOrWhiteSpace(receiptSettings.TaxInfo))
                 {
-                    <tr>
-                        <td>@item.ProductNameSnapshot</td>
-                        <td>@item.Quantity</td>
-                        <td>@item.FinalUnitPrice.ToString("N2")</td>
-                        <td style="text-align:left">@item.LineTotal.ToString("N2")</td>
-                    </tr>
+                    <div class="center">@receiptSettings.TaxInfo</div>
                 }
-            </tbody>
-        </table>
-
-        <hr />
-
-        <table class="totals">
-            <tr><td class="label">الإجمالي الفرعي</td><td class="value">@Model.SubtotalBeforeDiscount.ToString("N2")</td></tr>
-            <tr><td class="label">الخصم</td><td class="value">@Model.TotalDiscount.ToString("N2")</td></tr>
-            <tr style="font-size:@(layout.WidthMm <= 60m ? "12px" : "14px")"><td class="label">الإجمالي</td><td class="value">@Model.Total.ToString("N2")</td></tr>
-        </table>
-
-        <hr />
-
-        <table>
-            @foreach (var payment in Model.Payments)
-            {
-                <tr><td>@PaymentLabel(payment.Method)</td><td style="text-align:left">@payment.Amount.ToString("N2")</td></tr>
             }
-            @if (Model.CreditAmount > 0)
+            else if (key == "title")
             {
-                <tr><td>آجل</td><td style="text-align:left">@Model.CreditAmount.ToString("N2")</td></tr>
+                <div class="center fw-bold">@receiptSettings.ReceiptTitle</div>
             }
-            @if (Model.ChangeGiven > 0)
+            else if (key == "meta")
             {
-                <tr><td>الباقي</td><td style="text-align:left">@Model.ChangeGiven.ToString("N2")</td></tr>
+                <table>
+                    <tr><td>رقم الفاتورة</td><td style="text-align:left">@Model.InvoiceNumber</td></tr>
+                    <tr><td>التاريخ</td><td style="text-align:left">@Clock.ToLocalDateTime(Model.CreatedAt).ToString("yyyy/MM/dd HH:mm")</td></tr>
+                    <tr><td>الكاشير</td><td style="text-align:left">@cashierName</td></tr>
+                    @if (isVoided)
+                    {
+                        <tr><td>حالة الفاتورة</td><td style="text-align:left">ملغاة</td></tr>
+                    }
+                </table>
             }
-        </table>
-
-        @if (!string.IsNullOrWhiteSpace(receiptSettings.FooterMessage))
-        {
-            <hr />
-            <div class="center">@receiptSettings.FooterMessage</div>
+            else if (key == "customer")
+            {
+                if (Model.Customer is not null)
+                {
+                    <table>
+                        <tr><td>العميل</td><td style="text-align:left">@Model.Customer.Name</td></tr>
+                    </table>
+                }
+            }
+            else if (key == "items")
+            {
+                <table class="items">
+                    <thead>
+                        <tr>
+                            <td>الصنف</td>
+                            <td>كمية</td>
+                            <td>سعر</td>
+                            <td style="text-align:left">إجمالي</td>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in Model.Items)
+                        {
+                            <tr>
+                                <td>@item.ProductNameSnapshot</td>
+                                <td>@item.Quantity</td>
+                                <td>@item.FinalUnitPrice.ToString("N2")</td>
+                                <td style="text-align:left">@item.LineTotal.ToString("N2")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            else if (key == "totals")
+            {
+                <table class="totals">
+                    <tr><td class="label">الإجمالي الفرعي</td><td class="value">@Model.SubtotalBeforeDiscount.ToString("N2")</td></tr>
+                    <tr><td class="label">الخصم</td><td class="value">@Model.TotalDiscount.ToString("N2")</td></tr>
+                    <tr style="font-size:@(widthMm <= 60m ? "12px" : "14px")"><td class="label">الإجمالي</td><td class="value">@Model.Total.ToString("N2")</td></tr>
+                </table>
+            }
+            else if (key == "payments")
+            {
+                <table>
+                    @foreach (var payment in Model.Payments)
+                    {
+                        <tr><td>@PaymentLabel(payment.Method)</td><td style="text-align:left">@payment.Amount.ToString("N2")</td></tr>
+                    }
+                    @if (Model.CreditAmount > 0)
+                    {
+                        <tr><td>آجل</td><td style="text-align:left">@Model.CreditAmount.ToString("N2")</td></tr>
+                    }
+                    @if (Model.ChangeGiven > 0)
+                    {
+                        <tr><td>الباقي</td><td style="text-align:left">@Model.ChangeGiven.ToString("N2")</td></tr>
+                    }
+                </table>
+            }
+            else if (key == "footer")
+            {
+                if (!string.IsNullOrWhiteSpace(receiptSettings.FooterMessage))
+                {
+                    <div class="center">@receiptSettings.FooterMessage</div>
+                }
+            }
         }
     </div>
 

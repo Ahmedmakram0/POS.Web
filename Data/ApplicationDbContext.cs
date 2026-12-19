@@ -45,6 +45,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<ReceiptSettings> ReceiptSettings => Set<ReceiptSettings>();
     public DbSet<DiscountSettings> DiscountSettings => Set<DiscountSettings>();
     public DbSet<PaperLayout> PaperLayouts => Set<PaperLayout>();
+    public DbSet<PrintPartSetting> PrintPartSettings => Set<PrintPartSetting>();
     public DbSet<SalePrintLog> SalePrintLogs => Set<SalePrintLog>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -250,6 +251,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             e.Property(p => p.MarginLeftMm).HasPrecision(6, 2);
             e.Property(p => p.MarginRightMm).HasPrecision(6, 2);
             e.HasIndex(p => new { p.DocumentType, p.IsDefault });
+        });
+
+        builder.Entity<PrintPartSetting>(e =>
+        {
+            e.HasIndex(p => p.DocumentType).IsUnique();
+            e.Property(p => p.PartsJson).IsRequired();
         });
 
         builder.Entity<SalePrintLog>(e =>

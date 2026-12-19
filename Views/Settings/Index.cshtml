@@ -103,6 +103,34 @@
 
     <div class="col-12">
         <div class="card">
+            <div class="card-header">أجزاء الفاتورة والباركود المطبوعة</div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <div class="border rounded p-3 h-100 d-flex flex-column">
+                            <h5 class="mb-1">أجزاء الفاتورة</h5>
+                            <p class="text-muted small mb-3">اختر أجزاء الفاتورة التي تظهر على الإيصال ورتّبها عمودياً. إعدادات مشتركة لكل مقاسات الفواتير.</p>
+                            <div class="mt-auto">
+                                <a asp-action="PrintParts" asp-route-documentType="@POS.Web.Models.Enums.PaperLayoutType.Receipt" class="btn btn-outline-primary">تخصيص أجزاء الفاتورة</a>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="border rounded p-3 h-100 d-flex flex-column">
+                            <h5 class="mb-1">أجزاء ملصق الباركود</h5>
+                            <p class="text-muted small mb-3">اختر أجزاء ملصق المنتج التي تظهر على الملصق ورتّبها عمودياً. إعدادات مشتركة لكل مقاسات الملصقات.</p>
+                            <div class="mt-auto">
+                                <a asp-action="PrintParts" asp-route-documentType="@POS.Web.Models.Enums.PaperLayoutType.Label" class="btn btn-outline-primary">تخصيص أجزاء الباركود</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12">
+        <div class="card">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <span>إعدادات ورق الطباعة</span>
                 <span class="d-flex flex-wrap gap-2">
