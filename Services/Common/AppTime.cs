@@ -14,6 +14,9 @@ public interface IAppTime
     (DateTime StartUtc, DateTime EndUtc) GetUtcRange(DateTime localDate);
 
     DateOnly ToLocalDate(DateTime utc);
+
+    /// <summary>Converts a UTC timestamp to the configured business time zone (date and time).</summary>
+    DateTime ToLocalDateTime(DateTime utc);
 }
 
 public class AppTime : IAppTime
@@ -36,10 +39,12 @@ public class AppTime : IAppTime
         return (ToUtcSafe(localStart), ToUtcSafe(localStart.AddDays(1)));
     }
 
-    public DateOnly ToLocalDate(DateTime utc)
+    public DateOnly ToLocalDate(DateTime utc) => DateOnly.FromDateTime(ToLocalDateTime(utc));
+
+    public DateTime ToLocalDateTime(DateTime utc)
     {
         var utcVerified = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
-        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utcVerified, _timeZone));
+        return TimeZoneInfo.ConvertTimeFromUtc(utcVerified, _timeZone);
     }
 
     private DateTime ToUtcSafe(DateTime local)

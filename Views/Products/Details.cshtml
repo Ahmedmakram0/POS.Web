@@ -34,7 +34,11 @@
         <div class="card h-100">
             <div class="card-body text-center">
                 <div class="text-muted small">الباركود</div>
-                <svg id="barcodeSvg"></svg>
+                <div id="barcodeWrap">
+                    <svg id="barcodeSvg" role="img" aria-label="باركود المنتج"></svg>
+                </div>
+                <div id="barcodeError" class="text-danger small d-none">تعذر عرض الباركود.</div>
+                <div class="small text-muted" dir="ltr">@Model.Barcode</div>
             </div>
         </div>
     </div>
@@ -107,8 +111,32 @@
 <partial name="_Pagination" model="new PaginationModel(movements.Page, movements.PageSize, movements.TotalCount)" />
 
 @section Scripts {
-<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="~/lib/jsbarcode/JsBarcode.all.min.js"></script>
 <script>
-    JsBarcode('#barcodeSvg', '@Model.Barcode', { format: 'CODE128', width: 2, height: 60, displayValue: true, fontSize: 14 });
+    (function () {
+        const barcodeValue = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Barcode));
+        const svg = document.getElementById('barcodeSvg');
+        const error = document.getElementById('barcodeError');
+
+        try {
+            if (!barcodeValue) throw new Error('empty barcode');
+            JsBarcode(svg, barcodeValue, { format: 'CODE128', width: 2, height: 60, displayValue: true, fontSize: 14, margin: 6 });
+
+            const originalWidth = parseFloat(svg.getAttribute('width'));
+            const originalHeight = parseFloat(svg.getAttribute('height'));
+            if (originalWidth > 0 && originalHeight > 0) {
+                svg.setAttribute('viewBox', `0 0 ${originalWidth} ${originalHeight}`);
+                svg.removeAttribute('width');
+                svg.removeAttribute('height');
+                svg.style.width = '100%';
+                svg.style.maxWidth = '100%';
+                svg.style.height = 'auto';
+                svg.style.display = 'block';
+            }
+        } catch (e) {
+            svg.style.display = 'none';
+            if (error) error.classList.remove('d-none');
+        }
+    })();
 </script>
 }

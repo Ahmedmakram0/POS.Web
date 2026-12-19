@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using POS.Web.Models.Entities;
+using POS.Web.Models.Enums;
 
 namespace POS.Web.Services.Settings;
 
@@ -16,4 +17,14 @@ public interface ISettingsService
     Task<string?> SaveReceiptSettingsAsync(ReceiptSettings model, IFormFile? logoFile);
 
     Task SaveDiscountSettingsAsync(DiscountSettings model);
+
+    Task<List<PaperLayout>> GetPaperLayoutsAsync(PaperLayoutType? documentType = null);
+    Task<PaperLayout?> GetPaperLayoutAsync(int id);
+    Task<PaperLayout> GetDefaultPaperLayoutAsync(PaperLayoutType documentType);
+
+    /// <summary>Creates or updates a paper layout. Returns the layout id, or an error message when validation fails.</summary>
+    Task<(int Id, string? Error)> SavePaperLayoutAsync(PaperLayout model);
+
+    Task<string?> SetDefaultPaperLayoutAsync(int id);
+    Task<string?> DeletePaperLayoutAsync(int id);
 }

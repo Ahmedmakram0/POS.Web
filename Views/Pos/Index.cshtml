@@ -372,34 +372,68 @@
     const approvalError = document.getElementById('approvalError');
     const approvalViolations = document.getElementById('approvalViolations');
 
-    async function submitCheckout(payload, managerApproval, errorBox) {
+    function openReceiptWindow() {
+        try {
+            return window.open('', '_blank');
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function closeReceiptWindow(printWindow) {
+        try {
+            if (printWindow && !printWindow.closed) {
+                printWindow.close();
+            }
+        } catch (e) {
+            // Ignore cross-window errors; the blank tab will simply stay open.
+        }
+    }
+
+    async function submitCheckout(payload, managerApproval, errorBox, printWindow) {
         const body = { ...payload };
         if (managerApproval) {
             body.managerApproval = managerApproval;
         }
 
-        const res = await fetch('/Pos/Checkout', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': antiforgeryToken },
-            body: JSON.stringify(body),
-        });
+        let res;
+        try {
+            res = await fetch('/Pos/Checkout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': antiforgeryToken },
+                body: JSON.stringify(body),
+            });
+        } catch (e) {
+            closeReceiptWindow(printWindow);
+            showElementError(errorBox, 'تعذر الاتصال بالخادم. حاول مرة أخرى.');
+            return;
+        }
 
         if (res.ok) {
             const data = await res.json().catch(() => null);
             if (!data || !data.saleId) {
                 // Session expired or was revoked (e.g. suspended user): the server redirected to login.
+                closeReceiptWindow(printWindow);
                 window.location.href = '/Account/Login';
                 return;
             }
+
             approvalModal.hide();
-            window.open(`/Sales/Receipt/${data.saleId}`, '_blank');
-            window.location.href = `/Sales/Details/${data.saleId}`;
+            const receiptUrl = `/Sales/Receipt/${data.saleId}?autoPrint=1`;
+            if (printWindow && !printWindow.closed) {
+                printWindow.location.href = receiptUrl;
+                window.location.href = `/Sales/Details/${data.saleId}`;
+            } else {
+                // Popup blocked: navigate this tab to the receipt so auto-print still works.
+                window.location.href = receiptUrl;
+            }
             return;
         }
 
         const data = await res.json().catch(() => ({ message: 'حدث خطأ غير متوقع.' }));
 
         if (data.requiresApproval && Array.isArray(data.violations)) {
+            closeReceiptWindow(printWindow);
             pendingCheckoutPayload = payload;
             approvalViolations.replaceChildren(...data.violations.map(v => {
                 const row = document.createElement('div');
@@ -412,6 +446,7 @@
             return;
         }
 
+        closeReceiptWindow(printWindow);
         if (approvalModalEl.classList.contains('show')) {
             showElementError(approvalError, data.message || 'حدث خطأ غير متوقع.');
         } else {
@@ -440,7 +475,8 @@
             payments: payments.filter(p => p.amount > 0).map(p => ({ method: p.method, amount: p.amount })),
         };
 
-        await submitCheckout(payload, null, errorBox);
+        const printWindow = openReceiptWindow();
+        await submitCheckout(payload, null, errorBox, printWindow);
     });
 
     document.getElementById('approvalConfirmBtn').addEventListener('click', async () => {
@@ -459,7 +495,8 @@
         errorBox.classList.add('d-none');
         approvalError.classList.add('d-none');
 
-        await submitCheckout(pendingCheckoutPayload, { email, password, reason }, errorBox);
+        const printWindow = openReceiptWindow();
+        await submitCheckout(pendingCheckoutPayload, { email, password, reason }, errorBox, printWindow);
     });
 
     renderPayments();

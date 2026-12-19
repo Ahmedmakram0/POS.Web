@@ -6,6 +6,7 @@ using POS.Web.Services.Catalog;
 using POS.Web.Services.Common;
 using POS.Web.Services.Media;
 using POS.Web.Services.Purchasing;
+using POS.Web.Services.Settings;
 using POS.Web.ViewModels;
 
 namespace POS.Web.Controllers;
@@ -13,7 +14,8 @@ namespace POS.Web.Controllers;
 [Authorize]
 public class ProductsController(
     IProductService productService, ICategoryService categoryService, IInventoryService inventoryService,
-    ISupplierService supplierService, IStoreService storeService, IProductImageService productImageService)
+    ISupplierService supplierService, IStoreService storeService, IProductImageService productImageService,
+    ISettingsService settingsService)
     : Controller
 {
 
@@ -247,7 +249,7 @@ public class ProductsController(
     }
 
     [HttpGet]
-    public async Task<IActionResult> PrintLabels(int id, int copies = 12)
+    public async Task<IActionResult> PrintLabels(int id, int copies = 12, int? layoutId = null)
     {
         var product = await productService.GetByIdAsync(id);
         if (product is null)
@@ -255,7 +257,19 @@ public class ProductsController(
             return NotFound();
         }
 
+        var layouts = await settingsService.GetPaperLayoutsAsync(PaperLayoutType.Label);
+        var layout = layouts.FirstOrDefault(l => l.Id == layoutId)
+            ?? layouts.FirstOrDefault(l => l.IsDefault)
+            ?? layouts.FirstOrDefault();
+        if (layout is null)
+        {
+            return NotFound();
+        }
+
         ViewData["Copies"] = Math.Clamp(copies, 1, 100);
+        ViewData["PaperLayout"] = layout;
+        ViewData["PaperLayouts"] = layouts;
+        ViewData["BarcodeError"] = BarcodeValidator.TryValidate(product.Barcode, out var barcodeError) ? null : barcodeError;
         return View(product);
     }
 

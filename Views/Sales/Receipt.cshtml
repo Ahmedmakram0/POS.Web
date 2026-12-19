@@ -1,10 +1,34 @@
 @model Sale
+@inject POS.Web.Services.Common.IAppTime Clock
 @{
     Layout = null;
     var receiptSettings = (ReceiptSettings)ViewData["ReceiptSettings"]!;
     var systemSettings = (SystemSettings)ViewData["SystemSettings"]!;
+    var layout = (PaperLayout)ViewData["PaperLayout"]!;
     var cashierName = (string)ViewData["CashierName"]!;
-    var widthMm = receiptSettings.ReceiptWidthMm;
+    var printCount = (int)(ViewData["PrintCount"] ?? 0);
+    var isReprint = printCount > 0;
+    var isVoided = Model.Status == SaleStatus.Voided;
+    var autoPrintEnabled = string.Equals(Context.Request.Query["autoPrint"].ToString(), "1", StringComparison.OrdinalIgnoreCase)
+        && receiptSettings.AutoPrintReceipt
+        && !isVoided;
+
+    string Mm(decimal value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    var widthCss = Mm(layout.WidthMm);
+    var heightCss = layout.HeightMm.HasValue ? Mm(layout.HeightMm.Value) + "mm" : "auto";
+    var pageSizeCss = widthCss + "mm " + heightCss;
+    var paddingCss = $"{Mm(layout.MarginTopMm)}mm {Mm(layout.MarginRightMm)}mm {Mm(layout.MarginBottomMm)}mm {Mm(layout.MarginLeftMm)}mm";
+    var fontSize = layout.WidthMm <= 60m ? "10px" : "12px";
+    var itemsFontSize = layout.WidthMm <= 60m ? "9px" : "11px";
+
+    string PaymentLabel(PaymentMethod method) => method switch
+    {
+        PaymentMethod.Cash => "نقدي",
+        PaymentMethod.InstaPay => "إنستاباي",
+        PaymentMethod.VodafoneCash => "فودافون كاش",
+        PaymentMethod.Credit => "آجل",
+        _ => method.ToString(),
+    };
 }
 
 <!DOCTYPE html>
@@ -13,124 +37,240 @@
     <meta charset="utf-8" />
     <title>@receiptSettings.ReceiptTitle - @Model.InvoiceNumber</title>
     <style>
-        @@page { size: @(widthMm)mm auto; margin: 2mm; }
+        @@page { size: @pageSizeCss; margin: 0; }
+        html, body { margin: 0; padding: 0; }
         body {
             font-family: Tahoma, Arial, sans-serif;
-            width: @(widthMm)mm;
-            margin: 0 auto;
-            font-size: 12px;
             color: #000;
+            font-size: @fontSize;
+            background: #fff;
+        }
+        .receipt {
+            width: @(widthCss)mm;
+            box-sizing: border-box;
+            padding: @paddingCss;
+            margin: 0 auto;
         }
         .center { text-align: center; }
-        .store-name { font-size: 16px; font-weight: bold; }
+        .store-name { font-size: @(layout.WidthMm <= 60m ? "14px" : "16px"); font-weight: bold; }
+        .logo { max-width: 100%; max-height: 22mm; object-fit: contain; }
         hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
         table { width: 100%; border-collapse: collapse; }
         td { padding: 2px 0; vertical-align: top; }
-        .items td { font-size: 11px; }
+        .items td { font-size: @itemsFontSize; word-break: break-word; }
         .totals td { padding-top: 2px; }
         .totals .label { text-align: right; }
-        .totals .value { text-align: left; font-weight: bold; }
+        .totals .value { text-align: left; font-weight: bold; white-space: nowrap; }
+        .banner {
+            border: 2px solid #000;
+            padding: 4px;
+            margin: 6px 0;
+            text-align: center;
+            font-weight: bold;
+            font-size: 13px;
+        }
+        .banner.void { border-style: double; border-width: 4px; font-size: 15px; letter-spacing: 1px; }
+        .banner.reprint { border-style: dashed; }
+        .void-details { font-size: 10px; text-align: center; margin-top: 2px; }
+        .d-none { display: none !important; }
         .toolbar { text-align: center; margin: 10px 0; }
+        .toolbar button { padding: 6px 18px; font-size: 14px; cursor: pointer; }
         @@media print {
-            .toolbar { display: none; }
+            .toolbar { display: none !important; }
+            .receipt { margin: 0; }
         }
     </style>
 </head>
 <body>
     <div class="toolbar">
-        <button onclick="window.print()">طباعة</button>
+        <button id="printBtn" type="button">طباعة</button>
     </div>
 
-    <div class="center">
-        @if (!string.IsNullOrWhiteSpace(receiptSettings.LogoUrl))
-        {
-            <img src="@receiptSettings.LogoUrl" style="max-width:100%;max-height:60px;" />
-        }
-        <div class="store-name">@systemSettings.StoreName</div>
-        @if (!string.IsNullOrWhiteSpace(systemSettings.StoreAddress))
-        {
-            <div>@systemSettings.StoreAddress</div>
-        }
-        @if (!string.IsNullOrWhiteSpace(systemSettings.StorePhone))
-        {
-            <div>@systemSettings.StorePhone</div>
-        }
-        @if (!string.IsNullOrWhiteSpace(receiptSettings.TaxInfo))
-        {
-            <div>@receiptSettings.TaxInfo</div>
-        }
-    </div>
+    <div class="receipt">
+        <div id="reprintBadge" class="banner reprint @(isReprint ? "" : "d-none")">
+            @(isReprint ? $"نسخة معاد طبعها (عدد مرات الطباعة: {printCount})" : "نسخة معاد طبعها")
+        </div>
 
-    <hr />
-
-    <div class="center fw-bold">@receiptSettings.ReceiptTitle</div>
-    <table>
-        <tr><td>رقم الفاتورة</td><td style="text-align:left">@Model.InvoiceNumber</td></tr>
-        <tr><td>التاريخ</td><td style="text-align:left">@Model.CreatedAt.ToLocalTime().ToString("g")</td></tr>
-        <tr><td>الكاشير</td><td style="text-align:left">@cashierName</td></tr>
-        @if (Model.Customer is not null)
+        @if (isVoided)
         {
-            <tr><td>العميل</td><td style="text-align:left">@Model.Customer.Name</td></tr>
+            <div class="banner void">فاتورة ملغاة</div>
+            <div class="void-details">
+                @if (!string.IsNullOrWhiteSpace(Model.VoidReason))
+                {
+                    <div>سبب الإلغاء: @Model.VoidReason</div>
+                }
+                @if (Model.VoidedAt.HasValue)
+                {
+                    <div>تاريخ الإلغاء: @Clock.ToLocalDateTime(Model.VoidedAt.Value).ToString("yyyy/MM/dd HH:mm")</div>
+                }
+            </div>
         }
-    </table>
 
-    <hr />
-
-    <table class="items">
-        <thead>
-            <tr>
-                <td>الصنف</td>
-                <td>كمية</td>
-                <td>سعر</td>
-                <td style="text-align:left">إجمالي</td>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var item in Model.Items)
+        <div class="center">
+            @if (!string.IsNullOrWhiteSpace(receiptSettings.LogoUrl))
             {
-                <tr>
-                    <td>@item.ProductNameSnapshot</td>
-                    <td>@item.Quantity</td>
-                    <td>@item.FinalUnitPrice.ToString("N2")</td>
-                    <td style="text-align:left">@item.LineTotal.ToString("N2")</td>
-                </tr>
+                <img class="logo" src="@receiptSettings.LogoUrl" alt="شعار المتجر" />
             }
-        </tbody>
-    </table>
+            <div class="store-name">@systemSettings.StoreName</div>
+            @if (!string.IsNullOrWhiteSpace(systemSettings.StoreAddress))
+            {
+                <div>@systemSettings.StoreAddress</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(systemSettings.StorePhone))
+            {
+                <div>@systemSettings.StorePhone</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(receiptSettings.TaxInfo))
+            {
+                <div>@receiptSettings.TaxInfo</div>
+            }
+        </div>
 
-    <hr />
-
-    <table class="totals">
-        <tr><td class="label">الإجمالي الفرعي</td><td class="value">@Model.SubtotalBeforeDiscount.ToString("N2")</td></tr>
-        <tr><td class="label">الخصم</td><td class="value">@Model.TotalDiscount.ToString("N2")</td></tr>
-        <tr style="font-size:14px"><td class="label">الإجمالي</td><td class="value">@Model.Total.ToString("N2")</td></tr>
-    </table>
-
-    <hr />
-
-    <table>
-        @foreach (var payment in Model.Payments)
-        {
-            <tr><td>@payment.Method</td><td style="text-align:left">@payment.Amount.ToString("N2")</td></tr>
-        }
-        @if (Model.CreditAmount > 0)
-        {
-            <tr><td>آجل</td><td style="text-align:left">@Model.CreditAmount.ToString("N2")</td></tr>
-        }
-        @if (Model.ChangeGiven > 0)
-        {
-            <tr><td>الباقي</td><td style="text-align:left">@Model.ChangeGiven.ToString("N2")</td></tr>
-        }
-    </table>
-
-    @if (!string.IsNullOrWhiteSpace(receiptSettings.FooterMessage))
-    {
         <hr />
-        <div class="center">@receiptSettings.FooterMessage</div>
-    }
 
+        <div class="center fw-bold">@receiptSettings.ReceiptTitle</div>
+        <table>
+            <tr><td>رقم الفاتورة</td><td style="text-align:left">@Model.InvoiceNumber</td></tr>
+            <tr><td>التاريخ</td><td style="text-align:left">@Clock.ToLocalDateTime(Model.CreatedAt).ToString("yyyy/MM/dd HH:mm")</td></tr>
+            <tr><td>الكاشير</td><td style="text-align:left">@cashierName</td></tr>
+            @if (Model.Customer is not null)
+            {
+                <tr><td>العميل</td><td style="text-align:left">@Model.Customer.Name</td></tr>
+            }
+            @if (isVoided && Model.VoidedAt.HasValue)
+            {
+                <tr><td>حالة الفاتورة</td><td style="text-align:left">ملغاة</td></tr>
+            }
+        </table>
+
+        <hr />
+
+        <table class="items">
+            <thead>
+                <tr>
+                    <td>الصنف</td>
+                    <td>كمية</td>
+                    <td>سعر</td>
+                    <td style="text-align:left">إجمالي</td>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model.Items)
+                {
+                    <tr>
+                        <td>@item.ProductNameSnapshot</td>
+                        <td>@item.Quantity</td>
+                        <td>@item.FinalUnitPrice.ToString("N2")</td>
+                        <td style="text-align:left">@item.LineTotal.ToString("N2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <hr />
+
+        <table class="totals">
+            <tr><td class="label">الإجمالي الفرعي</td><td class="value">@Model.SubtotalBeforeDiscount.ToString("N2")</td></tr>
+            <tr><td class="label">الخصم</td><td class="value">@Model.TotalDiscount.ToString("N2")</td></tr>
+            <tr style="font-size:@(layout.WidthMm <= 60m ? "12px" : "14px")"><td class="label">الإجمالي</td><td class="value">@Model.Total.ToString("N2")</td></tr>
+        </table>
+
+        <hr />
+
+        <table>
+            @foreach (var payment in Model.Payments)
+            {
+                <tr><td>@PaymentLabel(payment.Method)</td><td style="text-align:left">@payment.Amount.ToString("N2")</td></tr>
+            }
+            @if (Model.CreditAmount > 0)
+            {
+                <tr><td>آجل</td><td style="text-align:left">@Model.CreditAmount.ToString("N2")</td></tr>
+            }
+            @if (Model.ChangeGiven > 0)
+            {
+                <tr><td>الباقي</td><td style="text-align:left">@Model.ChangeGiven.ToString("N2")</td></tr>
+            }
+        </table>
+
+        @if (!string.IsNullOrWhiteSpace(receiptSettings.FooterMessage))
+        {
+            <hr />
+            <div class="center">@receiptSettings.FooterMessage</div>
+        }
+    </div>
+
+    @Html.AntiForgeryToken()
     <script>
-        window.addEventListener('load', () => setTimeout(() => window.print(), 200));
+        (function () {
+            const saleId = @Model.Id;
+            const autoPrint = @(autoPrintEnabled ? "true" : "false");
+            const badge = document.getElementById('reprintBadge');
+            const printBtn = document.getElementById('printBtn');
+            const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+            let busy = false;
+
+            function applyReprint(isReprint, count) {
+                if (!badge) return;
+                if (isReprint) {
+                    badge.textContent = 'نسخة معاد طبعها (عدد مرات الطباعة: ' + count + ')';
+                    badge.classList.remove('d-none');
+                } else {
+                    badge.classList.add('d-none');
+                }
+            }
+
+            async function logPrint() {
+                try {
+                    const response = await fetch('@Url.Action("LogPrint", "Sales")?id=' + saleId, {
+                        method: 'POST',
+                        headers: {
+                            'RequestVerificationToken': token || '',
+                            'Content-Type': 'application/json'
+                        },
+                        body: '{}'
+                    });
+                    if (response.ok) {
+                        const data = await response.json();
+                        applyReprint(data.isReprint, data.printCount);
+                    }
+                } catch (e) {
+                    // Logging must never block the physical print.
+                }
+            }
+
+            async function printReceipt() {
+                if (busy) return;
+                busy = true;
+                try {
+                    await logPrint();
+                    window.print();
+                } finally {
+                    setTimeout(() => { busy = false; }, 500);
+                }
+            }
+
+            printBtn.addEventListener('click', printReceipt);
+
+            function waitForAssets() {
+                const logo = document.querySelector('.logo');
+                const imageReady = logo && !logo.complete
+                    ? new Promise(resolve => {
+                        logo.addEventListener('load', resolve, { once: true });
+                        logo.addEventListener('error', resolve, { once: true });
+                    })
+                    : Promise.resolve();
+                const fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+                return Promise.all([imageReady, fontsReady]);
+            }
+
+            if (autoPrint) {
+                window.addEventListener('load', function () {
+                    waitForAssets().then(function () {
+                        setTimeout(printReceipt, 150);
+                    });
+                });
+            }
+        })();
     </script>
 </body>
 </html>

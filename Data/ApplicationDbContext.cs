@@ -43,6 +43,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<SystemSettings> SystemSettings => Set<SystemSettings>();
     public DbSet<ReceiptSettings> ReceiptSettings => Set<ReceiptSettings>();
     public DbSet<DiscountSettings> DiscountSettings => Set<DiscountSettings>();
+    public DbSet<PaperLayout> PaperLayouts => Set<PaperLayout>();
+    public DbSet<SalePrintLog> SalePrintLogs => Set<SalePrintLog>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -219,6 +221,31 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<DiscountSettings>(e =>
         {
             e.Property(d => d.DefaultCashierMaxDiscountPercent).HasPrecision(5, 2);
+        });
+
+        builder.Entity<ReceiptSettings>(e =>
+        {
+            e.Property(r => r.AutoPrintReceipt).HasDefaultValue(true);
+        });
+
+        builder.Entity<PaperLayout>(e =>
+        {
+            e.Property(p => p.Name).HasMaxLength(100).IsRequired();
+            e.Property(p => p.WidthMm).HasPrecision(6, 2);
+            e.Property(p => p.HeightMm).HasPrecision(6, 2);
+            e.Property(p => p.MarginTopMm).HasPrecision(6, 2);
+            e.Property(p => p.MarginBottomMm).HasPrecision(6, 2);
+            e.Property(p => p.MarginLeftMm).HasPrecision(6, 2);
+            e.Property(p => p.MarginRightMm).HasPrecision(6, 2);
+            e.HasIndex(p => new { p.DocumentType, p.IsDefault });
+        });
+
+        builder.Entity<SalePrintLog>(e =>
+        {
+            e.Property(l => l.PrintedByUserId).HasMaxLength(450).IsRequired();
+            e.Property(l => l.PrintedByName).HasMaxLength(200).IsRequired();
+            e.HasIndex(l => new { l.SaleId, l.PrintedAtUtc });
+            e.HasOne(l => l.Sale).WithMany().HasForeignKey(l => l.SaleId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<BusinessDay>(e =>

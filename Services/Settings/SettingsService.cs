@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
+using POS.Web.Models.Enums;
 using POS.Web.Services.Audit;
 using POS.Web.Services.Common;
 using System.Security.Claims;
@@ -50,12 +51,13 @@ public class SettingsService(
         var settings = await GetReceiptSettingsAsync();
         var oldValues = JsonSerializer.Serialize(new
         {
-            settings.ReceiptTitle, settings.TaxInfo, settings.FooterMessage, settings.ReceiptWidthMm, settings.LogoUrl,
+            settings.ReceiptTitle, settings.TaxInfo, settings.FooterMessage, settings.ReceiptWidthMm, settings.LogoUrl, settings.AutoPrintReceipt,
         });
         settings.ReceiptTitle = model.ReceiptTitle;
         settings.TaxInfo = model.TaxInfo;
         settings.FooterMessage = model.FooterMessage;
         settings.ReceiptWidthMm = model.ReceiptWidthMm is 58 or 80 ? model.ReceiptWidthMm : 80;
+        settings.AutoPrintReceipt = model.AutoPrintReceipt;
 
         if (logoFile is { Length: > 0 })
         {
@@ -94,7 +96,7 @@ public class SettingsService(
             oldValue: oldValues,
             newValue: JsonSerializer.Serialize(new
             {
-                settings.ReceiptTitle, settings.TaxInfo, settings.FooterMessage, settings.ReceiptWidthMm, settings.LogoUrl,
+                settings.ReceiptTitle, settings.TaxInfo, settings.FooterMessage, settings.ReceiptWidthMm, settings.LogoUrl, settings.AutoPrintReceipt,
             }));
         return null;
     }
@@ -117,6 +119,243 @@ public class SettingsService(
             {
                 settings.DefaultCashierMaxDiscountPercent, settings.RequireManagerApprovalAboveLimit,
             }));
+    }
+
+    public async Task<List<PaperLayout>> GetPaperLayoutsAsync(PaperLayoutType? documentType = null)
+    {
+        await EnsureDefaultPaperLayoutsAsync();
+        var query = db.PaperLayouts.AsNoTracking().AsQueryable();
+        if (documentType.HasValue)
+        {
+            query = query.Where(p => p.DocumentType == documentType.Value);
+        }
+
+        return await query
+            .OrderByDescending(p => p.IsDefault)
+            .ThenBy(p => p.DocumentType)
+            .ThenBy(p => p.WidthMm)
+            .ThenBy(p => p.Name)
+            .ToListAsync();
+    }
+
+    public async Task<PaperLayout?> GetPaperLayoutAsync(int id) =>
+        await db.PaperLayouts.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+
+    public async Task<PaperLayout> GetDefaultPaperLayoutAsync(PaperLayoutType documentType)
+    {
+        await EnsureDefaultPaperLayoutsAsync();
+        var layout = await db.PaperLayouts.AsNoTracking()
+            .Where(p => p.DocumentType == documentType)
+            .OrderByDescending(p => p.IsDefault)
+            .ThenBy(p => p.Id)
+            .FirstOrDefaultAsync();
+
+        // EnsureDefaultPaperLayoutsAsync seeds both document types, so this fallback is defensive only.
+        return layout ?? throw new InvalidOperationException("لا يوجد إعداد ورق متاح لهذا النوع.");
+    }
+
+    public async Task<(int Id, string? Error)> SavePaperLayoutAsync(PaperLayout model)
+    {
+        var error = ValidatePaperLayout(model);
+        if (error is not null)
+        {
+            return (0, error);
+        }
+
+        await EnsureDefaultPaperLayoutsAsync();
+
+        var entity = model.Id == 0 ? null : await db.PaperLayouts.FirstOrDefaultAsync(p => p.Id == model.Id);
+        if (model.Id != 0 && entity is null)
+        {
+            return (0, "إعداد الورق المطلوب غير موجود.");
+        }
+
+        var existingCount = await db.PaperLayouts.CountAsync(p => p.DocumentType == model.DocumentType);
+        var oldValues = entity is null ? null : JsonSerializer.Serialize(PaperLayoutAuditValues(entity));
+        var isNew = entity is null;
+        var wasDefault = entity?.IsDefault ?? false;
+
+        if (entity is null)
+        {
+            entity = new PaperLayout { CreatedAt = DateTime.UtcNow };
+            db.PaperLayouts.Add(entity);
+        }
+
+        entity.Name = model.Name.Trim();
+        entity.DocumentType = model.DocumentType;
+        entity.WidthMm = model.WidthMm;
+        entity.HeightMm = model.DocumentType == PaperLayoutType.Label ? model.HeightMm : null;
+        entity.MarginTopMm = model.MarginTopMm;
+        entity.MarginBottomMm = model.MarginBottomMm;
+        entity.MarginLeftMm = model.MarginLeftMm;
+        entity.MarginRightMm = model.MarginRightMm;
+        entity.UpdatedAt = DateTime.UtcNow;
+
+        var existingOfType = await db.PaperLayouts
+            .Where(p => p.DocumentType == model.DocumentType && p.Id != entity.Id)
+            .ToListAsync();
+
+        var mustBeDefault = isNew ? (existingCount == 0 || model.IsDefault) : (wasDefault || model.IsDefault);
+        entity.IsDefault = mustBeDefault;
+        if (mustBeDefault)
+        {
+            foreach (var other in existingOfType)
+            {
+                other.IsDefault = false;
+            }
+        }
+
+        await db.SaveChangesAsync();
+
+        await audit.LogAsync(
+            CurrentUserId, isNew ? "PaperLayoutCreated" : "PaperLayoutUpdated", nameof(PaperLayout), entity.Id.ToString(),
+            oldValue: oldValues,
+            newValue: JsonSerializer.Serialize(PaperLayoutAuditValues(entity)));
+
+        return (entity.Id, null);
+    }
+
+    public async Task<string?> SetDefaultPaperLayoutAsync(int id)
+    {
+        var layout = await db.PaperLayouts.FirstOrDefaultAsync(p => p.Id == id);
+        if (layout is null)
+        {
+            return "إعداد الورق المطلوب غير موجود.";
+        }
+
+        var others = await db.PaperLayouts
+            .Where(p => p.DocumentType == layout.DocumentType && p.Id != id)
+            .ToListAsync();
+        foreach (var other in others)
+        {
+            other.IsDefault = false;
+        }
+
+        layout.IsDefault = true;
+        layout.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+
+        await audit.LogAsync(
+            CurrentUserId, "PaperLayoutSetDefault", nameof(PaperLayout), layout.Id.ToString(),
+            newValue: JsonSerializer.Serialize(new { layout.Name, layout.DocumentType }));
+        return null;
+    }
+
+    public async Task<string?> DeletePaperLayoutAsync(int id)
+    {
+        var layout = await db.PaperLayouts.FirstOrDefaultAsync(p => p.Id == id);
+        if (layout is null)
+        {
+            return "إعداد الورق المطلوب غير موجود.";
+        }
+
+        var countOfType = await db.PaperLayouts.CountAsync(p => p.DocumentType == layout.DocumentType);
+        if (countOfType <= 1)
+        {
+            return "لا يمكن حذف آخر إعداد ورق لهذا النوع.";
+        }
+
+        if (layout.IsDefault && countOfType > 1)
+        {
+            return "لا يمكن حذف الإعداد الافتراضي. اجعل إعداداً آخر افتراضياً أولاً.";
+        }
+
+        var values = JsonSerializer.Serialize(PaperLayoutAuditValues(layout));
+        db.PaperLayouts.Remove(layout);
+        await db.SaveChangesAsync();
+
+        await audit.LogAsync(
+            CurrentUserId, "PaperLayoutDeleted", nameof(PaperLayout), id.ToString(),
+            oldValue: values);
+        return null;
+    }
+
+    private static string? ValidatePaperLayout(PaperLayout model)
+    {
+        if (string.IsNullOrWhiteSpace(model.Name))
+        {
+            return "اسم إعداد الورق مطلوب.";
+        }
+
+        if (model.Name.Trim().Length > 100)
+        {
+            return "اسم إعداد الورق أطول من 100 حرف.";
+        }
+
+        if (!Enum.IsDefined(model.DocumentType))
+        {
+            return "نوع المستند غير صحيح.";
+        }
+
+        if (model.WidthMm < 10m || model.WidthMm > 300m)
+        {
+            return "العرض يجب أن يكون بين 10 و 300 مم.";
+        }
+
+        if (model.DocumentType == PaperLayoutType.Label)
+        {
+            if (!model.HeightMm.HasValue || model.HeightMm < 5m || model.HeightMm > 300m)
+            {
+                return "طول الملصق مطلوب ويجب أن يكون بين 5 و 300 مم.";
+            }
+        }
+        else if (model.HeightMm.HasValue && (model.HeightMm < 10m || model.HeightMm > 2000m))
+        {
+            return "الطول يجب أن يكون بين 10 و 2000 مم أو يُترك فارغاً للطول التلقائي.";
+        }
+
+        var margins = new[] { model.MarginTopMm, model.MarginBottomMm, model.MarginLeftMm, model.MarginRightMm };
+        if (margins.Any(m => m < 0m || m > 50m))
+        {
+            return "الهوامش يجب أن تكون بين 0 و 50 مم.";
+        }
+
+        if (model.WidthMm - model.MarginLeftMm - model.MarginRightMm < 5m)
+        {
+            return "عرض منطقة الطباعة (العرض بعد خصم الهوامش الجانبية) يجب أن يكون 5 مم على الأقل.";
+        }
+
+        if (model.HeightMm.HasValue && model.HeightMm.Value - model.MarginTopMm - model.MarginBottomMm < 5m)
+        {
+            return "طول منطقة الطباعة (الطول بعد خصم الهوامش) يجب أن يكون 5 مم على الأقل.";
+        }
+
+        return null;
+    }
+
+    private static object PaperLayoutAuditValues(PaperLayout p) => new
+    {
+        p.Name, p.DocumentType, p.WidthMm, p.HeightMm, p.MarginTopMm, p.MarginBottomMm, p.MarginLeftMm, p.MarginRightMm, p.IsDefault,
+    };
+
+    private async Task EnsureDefaultPaperLayoutsAsync()
+    {
+        if (await db.PaperLayouts.AnyAsync())
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        db.PaperLayouts.AddRange(
+            new PaperLayout
+            {
+                Name = "فاتورة حرارية 80 مم", DocumentType = PaperLayoutType.Receipt, WidthMm = 80m, HeightMm = null,
+                MarginTopMm = 2m, MarginBottomMm = 2m, MarginLeftMm = 2m, MarginRightMm = 2m, IsDefault = true,
+                CreatedAt = now, UpdatedAt = now,
+            },
+            new PaperLayout
+            {
+                Name = "فاتورة حرارية 58 مم", DocumentType = PaperLayoutType.Receipt, WidthMm = 58m, HeightMm = null,
+                MarginTopMm = 2m, MarginBottomMm = 2m, MarginLeftMm = 2m, MarginRightMm = 2m, IsDefault = false,
+                CreatedAt = now, UpdatedAt = now,
+            },
+            new PaperLayout
+            {
+                Name = "ملصق 25×38 مم", DocumentType = PaperLayoutType.Label, WidthMm = 25m, HeightMm = 38m,
+                MarginTopMm = 1m, MarginBottomMm = 1m, MarginLeftMm = 1m, MarginRightMm = 1m, IsDefault = true,
+                CreatedAt = now, UpdatedAt = now,
+            });
+        await db.SaveChangesAsync();
     }
 
     private async Task<T> GetOrCreateAsync<T>(DbSet<T> set) where T : class, new()

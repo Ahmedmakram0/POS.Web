@@ -8,7 +8,9 @@ public class ProductFormViewModel : IValidatableObject
 {
     public int Id { get; set; }
 
-    [Required(ErrorMessage = "الباركود مطلوب")]
+    [Required(ErrorMessage = "الباركود مطلوب.")]
+    [StringLength(64, ErrorMessage = "الباركود أطول من الحد المسموح (64 حرفاً).")]
+    [RegularExpression(@"^[A-Za-z0-9_./-]+$", ErrorMessage = "الباركود يجب أن يحتوي على أحرف إنجليزية أو أرقام أو الرموز (- _ . /) فقط.")]
     [Display(Name = "الباركود")]
     public string Barcode { get; set; } = string.Empty;
 

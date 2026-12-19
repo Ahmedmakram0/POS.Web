@@ -2,6 +2,18 @@
 @{
     ViewData["Title"] = "طباعة ملصقات";
     var copies = (int)ViewData["Copies"]!;
+    var layout = (PaperLayout)ViewData["PaperLayout"]!;
+    var layouts = (List<PaperLayout>)ViewData["PaperLayouts"]!;
+    var barcodeError = ViewData["BarcodeError"] as string;
+    var labelHeightMm = layout.HeightMm ?? 38m;
+    var contentWidthMm = Math.Max(5m, layout.WidthMm - layout.MarginLeftMm - layout.MarginRightMm);
+    var contentHeightMm = Math.Max(5m, labelHeightMm - layout.MarginTopMm - layout.MarginBottomMm);
+    var nameMaxHeightMm = Math.Max(2m, contentHeightMm * 0.32m);
+
+    string Mm(decimal value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    var labelWidthCss = Mm(layout.WidthMm);
+    var labelHeightCss = Mm(labelHeightMm);
+    var paddingCss = $"{Mm(layout.MarginTopMm)}mm {Mm(layout.MarginRightMm)}mm {Mm(layout.MarginBottomMm)}mm {Mm(layout.MarginLeftMm)}mm";
     Layout = null;
 }
 
@@ -10,25 +22,28 @@
 <head>
     <meta charset="utf-8" />
     <title>طباعة ملصقات - @Model.Name</title>
-    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+    <script src="~/lib/jsbarcode/JsBarcode.all.min.js"></script>
     <style>
-        /* Label stock is 25mm (width) x 38mm (height); one label per physical page when printing. */
+        /* Label dimensions, margins and barcode fitting are driven by the selected PaperLayout. */
         @@page {
-            size: 25mm 38mm;
+            size: @(labelWidthCss)mm @(labelHeightCss)mm;
             margin: 0;
         }
 
-        body { font-family: Tahoma, Arial, sans-serif; margin: 0; background: #f2f2f2; }
+        html, body { margin: 0; padding: 0; }
+        body { font-family: Tahoma, Arial, sans-serif; background: #f2f2f2; }
         .toolbar { padding: 12px 16px; background: #fff; border-bottom: 1px solid #ddd; }
-        .toolbar input { width: 70px; }
+        .toolbar .row-like { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+        .toolbar input[type="number"] { width: 74px; }
+        .toolbar select { min-width: 220px; padding: 4px 6px; }
 
         .labels { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px; }
 
         .label {
-            width: 25mm;
-            height: 38mm;
+            width: @(labelWidthCss)mm;
+            height: @(labelHeightCss)mm;
             box-sizing: border-box;
-            padding: 1mm;
+            padding: @paddingCss;
             border: 1px dashed #999;
             background: #fff;
             display: flex;
@@ -43,7 +58,7 @@
             font-size: 2.3mm;
             line-height: 1.15;
             font-weight: bold;
-            max-height: 7mm;
+            max-height: @(Mm(nameMaxHeightMm))mm;
             overflow: hidden;
             word-break: break-word;
         }
@@ -52,69 +67,142 @@
             width: 100%;
             display: flex;
             justify-content: center;
+            align-items: center;
             margin: 0.5mm 0;
+            overflow: hidden;
+        }
+
+        .label .barcode {
+            display: block;
+            max-width: 100%;
         }
 
         .label .price {
             font-size: 2.6mm;
             font-weight: bold;
+            line-height: 1.1;
         }
+
+        .alert-danger { margin: 16px; padding: 12px 16px; border: 1px solid #f5c2c7; background: #f8d7da; color: #842029; border-radius: 6px; }
 
         @@media print {
             body { background: #fff; }
-            .toolbar { display: none; }
+            .toolbar { display: none !important; }
+            .labels { display: block; padding: 0; gap: 0; }
             .label {
                 border: none;
-                page-break-after: always;
                 margin: 0;
+                page-break-after: always;
+                break-after: page;
             }
-            .label:last-child { page-break-after: auto; }
-            .labels { padding: 0; gap: 0; }
+            .label:last-child { page-break-after: auto; break-after: auto; }
         }
     </style>
 </head>
 <body>
     <div class="toolbar">
         <form method="get">
-            <label>عدد الملصقات: <input type="number" name="copies" value="@copies" min="1" max="100" /></label>
-            <button type="submit">تحديث</button>
-            <button type="button" onclick="window.print()">طباعة</button>
-            <span style="color:#666; margin-inline-start:8px;">مقاس الملصق: 25×38 مم</span>
+            <input type="hidden" name="id" value="@Model.Id" />
+            <div class="row-like">
+                <label>عدد الملصقات: <input type="number" name="copies" value="@copies" min="1" max="100" /></label>
+                <label>
+                    مقاس الملصق:
+                    <select name="layoutId" onchange="this.form.submit()" disabled="@(!string.IsNullOrEmpty(barcodeError))">
+                        @foreach (var option in layouts)
+                        {
+                            <option value="@option.Id" selected="@(option.Id == layout.Id)">
+                                @option.Name (@Mm(option.WidthMm)*@Mm(option.HeightMm ?? 38m) مم)
+                            </option>
+                        }
+                    </select>
+                </label>
+                <button type="submit">تحديث</button>
+                @if (string.IsNullOrEmpty(barcodeError))
+                {
+                    <button type="button" onclick="window.print()">طباعة</button>
+                }
+                <a href="@Url.Action("Details", "Products", new { id = Model.Id })" class="btn btn-outline-secondary btn-sm">رجوع</a>
+                <span style="color:#666;">المقاس الحالي: @labelWidthCss×@labelHeightCss مم</span>
+            </div>
         </form>
     </div>
 
-    <div class="labels">
-        @for (var i = 0; i < copies; i++)
-        {
-            <div class="label">
-                <div class="name">@Model.Name</div>
-                <div class="barcode-wrap"><svg class="barcode"></svg></div>
-                <div class="price">@Model.SellingPrice.ToString("N2")</div>
+    @if (!string.IsNullOrEmpty(barcodeError))
+    {
+        <div class="alert-danger">
+            لا يمكن طباعة الملصقات: @barcodeError
+            <div style="margin-top:8px;">
+                <a href="@Url.Action("Edit", "Products", new { id = Model.Id })">تعديل المنتج</a>
             </div>
-        }
-    </div>
+        </div>
+    }
+    else
+    {
+        <div class="labels">
+            @for (var i = 0; i < copies; i++)
+            {
+                <div class="label">
+                    <div class="name">@Model.Name</div>
+                    <div class="barcode-wrap"><svg class="barcode" role="img" aria-label="باركود @Model.Name"></svg></div>
+                    <div class="price">@Model.SellingPrice.ToString("N2")</div>
+                </div>
+            }
+        </div>
 
-    <script>
-        // Barcode area must fit inside the 25mm-wide label with room for the name/price text.
-        const barcodeWidthMm = 21;
+        <script>
+            (function () {
+                const barcodeValue = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Barcode));
+                const contentWidthMm = @Mm(contentWidthMm);
+                const contentHeightMm = @Mm(contentHeightMm);
+                const maxBarcodeHeightMm = Math.max(4, Math.min(contentHeightMm * 0.5, contentWidthMm));
+                let failed = false;
 
-        document.querySelectorAll('.barcode').forEach(el => {
-            JsBarcode(el, '@Model.Barcode', {
-                format: 'CODE128', width: 1.5, height: 40, displayValue: true, fontSize: 11, margin: 2,
-            });
+                document.querySelectorAll('.barcode').forEach(el => {
+                    if (failed) {
+                        el.style.display = 'none';
+                        return;
+                    }
 
-            // JsBarcode has no viewBox by default, so a CSS width alone would crop rather than scale.
-            // Add one from its own rendered pixel size, then let CSS mm dimensions scale it proportionally.
-            const originalWidth = parseFloat(el.getAttribute('width'));
-            const originalHeight = parseFloat(el.getAttribute('height'));
-            el.setAttribute('viewBox', `0 0 ${originalWidth} ${originalHeight}`);
-            el.removeAttribute('width');
-            el.removeAttribute('height');
+                    try {
+                        JsBarcode(el, barcodeValue, {
+                            format: 'CODE128', width: 1.5, height: 40, displayValue: true, fontSize: 11, margin: 2,
+                        });
 
-            const heightMm = barcodeWidthMm * (originalHeight / originalWidth);
-            el.style.width = barcodeWidthMm + 'mm';
-            el.style.height = heightMm + 'mm';
-        });
-    </script>
+                        // JsBarcode omits a viewBox by default; add one so CSS mm dimensions scale instead of crop.
+                        const originalWidth = parseFloat(el.getAttribute('width'));
+                        const originalHeight = parseFloat(el.getAttribute('height'));
+                        if (!(originalWidth > 0) || !(originalHeight > 0)) {
+                            throw new Error('invalid barcode dimensions');
+                        }
+
+                        el.setAttribute('viewBox', `0 0 ${originalWidth} ${originalHeight}`);
+                        el.removeAttribute('width');
+                        el.removeAttribute('height');
+
+                        const ratio = originalHeight / originalWidth;
+                        let renderWidth = contentWidthMm;
+                        let renderHeight = renderWidth * ratio;
+                        if (renderHeight > maxBarcodeHeightMm) {
+                            renderHeight = maxBarcodeHeightMm;
+                            renderWidth = renderHeight / ratio;
+                        }
+
+                        el.style.width = renderWidth + 'mm';
+                        el.style.height = renderHeight + 'mm';
+                    } catch (e) {
+                        failed = true;
+                        el.style.display = 'none';
+                    }
+                });
+
+                if (failed) {
+                    const warning = document.createElement('div');
+                    warning.className = 'alert-danger';
+                    warning.textContent = 'تعذر إنشاء الباركود. تحقق من قيمة الباركود وعدّل المنتج.';
+                    document.body.prepend(warning);
+                }
+            })();
+        </script>
+    }
 </body>
 </html>

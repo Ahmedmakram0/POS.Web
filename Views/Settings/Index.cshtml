@@ -52,8 +52,8 @@
                                 <img src="@Model.Receipt.LogoUrl" alt="الشعار الحالي" style="max-height:80px;max-width:100%;" />
                             </div>
                         }
-                        <input type="file" name="logoFile" class="form-control" accept="image/png,image/jpeg,image/webp,image/svg+xml" />
-                        <div class="form-text">يتم رفع الشعار مرة واحدة ويُستخدم تلقائياً في كل الفواتير المطبوعة.</div>
+                        <input type="file" name="logoFile" class="form-control" accept="image/png,image/jpeg,image/webp" />
+                        <div class="form-text">يتم رفع الشعار مرة واحدة ويُستخدم تلقائياً في كل الفواتير المطبوعة. الصيغ المدعومة: PNG أو JPG أو WebP.</div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">عنوان الفاتورة</label>
@@ -67,12 +67,12 @@
                         <label class="form-label">رسالة الختام</label>
                         <input name="FooterMessage" class="form-control" value="@Model.Receipt.FooterMessage" />
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label">عرض الفاتورة (مم)</label>
-                        <select name="ReceiptWidthMm" class="form-select">
-                            <option value="80" selected="@(Model.Receipt.ReceiptWidthMm == 80)">80 مم</option>
-                            <option value="58" selected="@(Model.Receipt.ReceiptWidthMm == 58)">58 مم</option>
-                        </select>
+                    <input type="hidden" name="ReceiptWidthMm" value="@Model.Receipt.ReceiptWidthMm" />
+                    <div class="form-check mb-3">
+                        <input name="AutoPrintReceipt" type="checkbox" value="true" class="form-check-input" checked="@Model.Receipt.AutoPrintReceipt" />
+                        <input type="hidden" name="AutoPrintReceipt" value="false" />
+                        <label class="form-check-label">طباعة تلقائية للفاتورة بعد إتمام البيع</label>
+                        <div class="form-text">عند التفعيل تُفتح الفاتورة وتُرسل تلقائياً إلى الطابعة (بعد اكتمال الشعار والخطوط).</div>
                     </div>
                     <button type="submit" class="btn btn-primary">حفظ</button>
                 </form>
@@ -97,6 +97,71 @@
                     </div>
                     <button type="submit" class="btn btn-primary">حفظ</button>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <span>إعدادات ورق الطباعة</span>
+                <span class="d-flex flex-wrap gap-2">
+                    <a asp-action="CreatePaperLayout" asp-route-documentType="@POS.Web.Models.Enums.PaperLayoutType.Receipt" class="btn btn-sm btn-outline-primary">إضافة مقاس فاتورة</a>
+                    <a asp-action="CreatePaperLayout" asp-route-documentType="@POS.Web.Models.Enums.PaperLayoutType.Label" class="btn btn-sm btn-outline-primary">إضافة مقاس ملصق</a>
+                </span>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>الاسم</th>
+                                <th>النوع</th>
+                                <th>المقاس (عرض × طول)</th>
+                                <th>الهوامش (أعلى/أسفل/يسار/يمين)</th>
+                                <th>افتراضي</th>
+                                <th class="text-end">إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var layout in Model.PaperLayouts)
+                        {
+                            <tr>
+                                <td>@layout.Name</td>
+                                <td>@(layout.DocumentType == POS.Web.Models.Enums.PaperLayoutType.Receipt ? "فاتورة حرارية" : "ملصق باركود")</td>
+                                <td>@layout.WidthMm.ToString("0.##") مم × @(layout.HeightMm.HasValue ? layout.HeightMm.Value.ToString("0.##") + " مم" : "تلقائي")</td>
+                                <td>@layout.MarginTopMm.ToString("0.##") / @layout.MarginBottomMm.ToString("0.##") / @layout.MarginLeftMm.ToString("0.##") / @layout.MarginRightMm.ToString("0.##") مم</td>
+                                <td>
+                                    @if (layout.IsDefault)
+                                    {
+                                        <span class="badge bg-success">افتراضي</span>
+                                    }
+                                    else
+                                    {
+                                        <form asp-action="SetDefaultPaperLayout" method="post" class="d-inline">
+                                            <input type="hidden" name="id" value="@layout.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-success">تعيين افتراضي</button>
+                                        </form>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <a asp-action="EditPaperLayout" asp-route-id="@layout.Id" class="btn btn-sm btn-outline-secondary">تعديل</a>
+                                    @if (!layout.IsDefault && Model.PaperLayouts.Count(p => p.DocumentType == layout.DocumentType) > 1)
+                                    {
+                                        <form asp-action="DeletePaperLayout" method="post" class="d-inline" onsubmit="return confirm('حذف إعداد الورق؟');">
+                                            <input type="hidden" name="id" value="@layout.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">حذف</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-body pt-2 text-muted small">
+                    المقاس الفعلي يُطبع حسب الإعداد الافتراضي لكل نوع، وما يظهر في معاينة الطباعة هو نفسه الذي سيُستخدم على الطابعة الحرارية أو طابعة الملصقات.
+                </div>
             </div>
         </div>
     </div>

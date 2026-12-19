@@ -4,16 +4,18 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using POS.Web.Data;
 using POS.Web.Models.Entities;
+using POS.Web.Models.Enums;
 using POS.Web.Models.Identity;
 using POS.Web.Services.Common;
 using POS.Web.Services.Sales;
+using POS.Web.Services.Settings;
 using POS.Web.ViewModels;
 using POS.Web.Authorization;
 
 namespace POS.Web.Controllers;
 
 [Authorize]
-public class SalesController(ISaleService saleService, ApplicationDbContext db, UserManager<ApplicationUser> userManager, IAppTime clock) : Controller
+public class SalesController(ISaleService saleService, ApplicationDbContext db, UserManager<ApplicationUser> userManager, IAppTime clock, ISettingsService settingsService) : Controller
 {
 
     public async Task<IActionResult> Index(DateTime? from, DateTime? to, int page = 1)
@@ -39,13 +41,41 @@ public class SalesController(ISaleService saleService, ApplicationDbContext db, 
             return NotFound();
         }
 
-        ViewData["ReceiptSettings"] = await db.ReceiptSettings.FirstOrDefaultAsync() ?? new ReceiptSettings();
-        ViewData["SystemSettings"] = await db.SystemSettings.FirstOrDefaultAsync() ?? new SystemSettings();
+        ViewData["ReceiptSettings"] = await settingsService.GetReceiptSettingsAsync();
+        ViewData["SystemSettings"] = await settingsService.GetSystemSettingsAsync();
+        ViewData["PaperLayout"] = await settingsService.GetDefaultPaperLayoutAsync(PaperLayoutType.Receipt);
+        ViewData["PrintCount"] = await db.SalePrintLogs.CountAsync(l => l.SaleId == id);
 
         var cashier = await userManager.FindByIdAsync(sale.CashierUserId);
         ViewData["CashierName"] = cashier?.FullName ?? sale.CashierUserId;
 
         return View(sale);
+    }
+
+    /// <summary>Records a print event for the receipt and reports whether it was a reprint.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> LogPrint(int id)
+    {
+        if (!await db.Sales.AnyAsync(s => s.Id == id))
+        {
+            return NotFound();
+        }
+
+        var user = await userManager.GetUserAsync(User);
+        var priorCount = await db.SalePrintLogs.CountAsync(l => l.SaleId == id);
+        var log = new SalePrintLog
+        {
+            SaleId = id,
+            PrintedByUserId = user?.Id ?? userManager.GetUserId(User) ?? string.Empty,
+            PrintedByName = user?.FullName ?? user?.UserName ?? userManager.GetUserName(User) ?? "غير معروف",
+            IsReprint = priorCount > 0,
+            PrintedAtUtc = DateTime.UtcNow,
+        };
+        db.SalePrintLogs.Add(log);
+        await db.SaveChangesAsync();
+
+        return Json(new { isReprint = log.IsReprint, printCount = priorCount + 1 });
     }
 
     [HttpGet]

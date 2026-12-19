@@ -93,16 +93,22 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
 
     public async Task<Product> CreateAsync(ProductCreateRequest request, string createdByUserId)
     {
-        if (await db.Products.AnyAsync(p => p.Barcode == request.Barcode))
+        var barcode = request.Barcode?.Trim() ?? string.Empty;
+        if (!BarcodeValidator.TryValidate(barcode, out var barcodeError))
         {
-            throw new InvalidOperationException($"Barcode '{request.Barcode}' is already in use.");
+            throw new InvalidOperationException(barcodeError);
+        }
+
+        if (await db.Products.AnyAsync(p => p.Barcode == barcode))
+        {
+            throw new InvalidOperationException($"Barcode '{barcode}' is already in use.");
         }
 
         var categories = await ResolveCategoriesAsync(request.CategoryIds);
 
         var product = new Product
         {
-            Barcode = request.Barcode,
+            Barcode = barcode,
             SKU = request.SKU,
             Name = request.Name,
             Categories = categories,
@@ -164,6 +170,12 @@ public class ProductService(ApplicationDbContext db, IAuditService audit) : IPro
     {
         var product = await db.Products.Include(p => p.Categories).FirstOrDefaultAsync(p => p.Id == id)
             ?? throw new KeyNotFoundException($"Product {id} not found.");
+
+        barcode = barcode?.Trim() ?? string.Empty;
+        if (!BarcodeValidator.TryValidate(barcode, out var barcodeError))
+        {
+            throw new InvalidOperationException(barcodeError);
+        }
 
         if (barcode != product.Barcode && await db.Products.AnyAsync(p => p.Barcode == barcode && p.Id != id))
         {

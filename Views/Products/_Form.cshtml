@@ -6,7 +6,8 @@
     <div class="col-md-4">
         <label asp-for="Barcode" class="form-label"></label>
         <div class="input-group">
-            <input asp-for="Barcode" class="form-control" id="barcodeInput" />
+            <input asp-for="Barcode" class="form-control" id="barcodeInput" maxlength="64" pattern="[A-Za-z0-9_./\-]+" dir="ltr" autocomplete="off"
+                   title="أحرف إنجليزية أو أرقام أو الرموز (- _ . /) فقط، بحد أقصى 64 حرفاً" />
             <button type="button" class="btn btn-outline-secondary" id="generateBarcodeBtn">توليد</button>
         </div>
         <span asp-validation-for="Barcode" class="text-danger"></span>

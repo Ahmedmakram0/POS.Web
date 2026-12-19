@@ -10,6 +10,9 @@ public class ReceiptSettings
     public string? TaxInfo { get; set; }
     public string? FooterMessage { get; set; } = "شكراً لتعاملكم معنا";
 
-    // 58 or 80 (mm)
+    // Legacy column kept for database compatibility; paper width is now driven by PaperLayout.
     public int ReceiptWidthMm { get; set; } = 80;
+
+    // When enabled, the receipt opened automatically after POS checkout prints without extra clicks.
+    public bool AutoPrintReceipt { get; set; } = true;
 }

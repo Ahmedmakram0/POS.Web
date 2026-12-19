@@ -1,0 +1,109 @@
+@model POS.Web.Models.Entities.PaperLayout
+@{
+    var isEdit = Model.Id != 0;
+    ViewData["Title"] = isEdit ? "تعديل إعداد ورق" : "إضافة إعداد ورق";
+    var isLabel = Model.DocumentType == POS.Web.Models.Enums.PaperLayoutType.Label;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <h2 class="mb-0">@ViewData["Title"]</h2>
+    <a asp-action="Index" class="btn btn-outline-secondary">رجوع إلى الإعدادات</a>
+</div>
+
+<div class="card" style="max-width: 760px;">
+    <div class="card-body">
+        <form asp-action="SavePaperLayout" method="post">
+            <input type="hidden" name="Id" value="@Model.Id" />
+            <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+
+            <div class="mb-3">
+                <label class="form-label">نوع المستند</label>
+                @if (isEdit)
+                {
+                    <input type="hidden" name="DocumentType" value="@Model.DocumentType" />
+                    <select id="documentType" class="form-select" disabled>
+                        <option value="@POS.Web.Models.Enums.PaperLayoutType.Receipt" selected="@(!isLabel)">فاتورة حرارية</option>
+                        <option value="@POS.Web.Models.Enums.PaperLayoutType.Label" selected="@isLabel">ملصق باركود</option>
+                    </select>
+                    <div class="form-text">لا يمكن تغيير نوع المستند بعد الإنشاء.</div>
+                }
+                else
+                {
+                    <select name="DocumentType" id="documentType" class="form-select">
+                        <option value="@POS.Web.Models.Enums.PaperLayoutType.Receipt" selected="@(!isLabel)">فاتورة حرارية</option>
+                        <option value="@POS.Web.Models.Enums.PaperLayoutType.Label" selected="@isLabel">ملصق باركود</option>
+                    </select>
+                }
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">الاسم</label>
+                <input name="Name" class="form-control" value="@Model.Name" required maxlength="100" placeholder="مثال: فاتورة 80 مم أو ملصق 25×38" />
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label">العرض (مم)</label>
+                    <input name="WidthMm" type="number" step="0.1" min="10" max="300" class="form-control" value="@Model.WidthMm.ToString("0.##")" required />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">الطول (مم)</label>
+                    <input name="HeightMm" id="heightMm" type="number" step="0.1" min="5" max="300" class="form-control" value="@(Model.HeightMm?.ToString("0.##"))" />
+                    <div class="form-text" id="heightHint">@(isLabel ? "مطلوب للملصقات." : "اتركه فارغاً للفواتير الحرارية المستمرة (طول تلقائي).")</div>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-3">
+                    <label class="form-label">هامش أعلى (مم)</label>
+                    <input name="MarginTopMm" type="number" step="0.1" min="0" max="50" class="form-control" value="@Model.MarginTopMm.ToString("0.##")" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">هامش أسفل (مم)</label>
+                    <input name="MarginBottomMm" type="number" step="0.1" min="0" max="50" class="form-control" value="@Model.MarginBottomMm.ToString("0.##")" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">هامش يسار (مم)</label>
+                    <input name="MarginLeftMm" type="number" step="0.1" min="0" max="50" class="form-control" value="@Model.MarginLeftMm.ToString("0.##")" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">هامش يمين (مم)</label>
+                    <input name="MarginRightMm" type="number" step="0.1" min="0" max="50" class="form-control" value="@Model.MarginRightMm.ToString("0.##")" required />
+                </div>
+            </div>
+
+            <div class="form-check mb-3">
+                <input name="IsDefault" type="checkbox" value="true" class="form-check-input" checked="@Model.IsDefault" />
+                <input type="hidden" name="IsDefault" value="false" />
+                <label class="form-check-label">الإعداد الافتراضي لهذا النوع</label>
+                <div class="form-text">يُستخدم هذا المقاس تلقائياً عند الطباعة من الفواتير وشاشة نقاط البيع.</div>
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">حفظ</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">إلغاء</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const type = document.getElementById('documentType');
+            const height = document.getElementById('heightMm');
+            const hint = document.getElementById('heightHint');
+            if (!type || !height || !hint) return;
+
+            function sync() {
+                const isLabel = type.value === '@POS.Web.Models.Enums.PaperLayoutType.Label';
+                height.required = isLabel;
+                hint.textContent = isLabel
+                    ? 'مطلوب للملصقات.'
+                    : 'اتركه فارغاً للفواتير الحرارية المستمرة (طول تلقائي).';
+            }
+            type.addEventListener('change', sync);
+            sync();
+        })();
+    </script>
+}
