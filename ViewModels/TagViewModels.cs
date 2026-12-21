@@ -3,7 +3,7 @@ using POS.Web.Models.Entities;
 
 namespace POS.Web.ViewModels;
 
-public class TagFormViewModel
+public class TagFormViewModel : IValidatableObject
 {
     public int Id { get; set; }
 
@@ -12,14 +12,20 @@ public class TagFormViewModel
     [Display(Name = "اسم الوسم")]
     public string Name { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "يجب اختيار الفئة.")]
-    [Range(1, int.MaxValue, ErrorMessage = "يجب اختيار الفئة.")]
-    [Display(Name = "الفئة")]
-    public int? CategoryId { get; set; }
+    [Display(Name = "الفئات")]
+    public List<int> CategoryIds { get; set; } = new();
 
     [Range(0, int.MaxValue, ErrorMessage = "يجب أن يكون الحد الأدنى للمخزون صفر أو أكثر.")]
     [Display(Name = "الحد الأدنى للمخزون")]
     public int MinimumStockLevel { get; set; }
 
     public List<Category> Categories { get; set; } = new();
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (CategoryIds is null || CategoryIds.Count == 0)
+        {
+            yield return new ValidationResult("يجب اختيار فئة واحدة على الأقل.", new[] { nameof(CategoryIds) });
+        }
+    }
 }

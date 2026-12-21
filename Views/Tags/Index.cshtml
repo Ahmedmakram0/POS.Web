@@ -32,7 +32,7 @@
     <thead>
         <tr>
             <th>اسم الوسم</th>
-            <th>الفئة</th>
+            <th>الفئات</th>
             <th>المخزون الحالي</th>
             <th>الحد الأدنى</th>
             <th>عدد المنتجات</th>
@@ -52,7 +52,7 @@
             var isLow = !isOut && tag.StockQuantity <= tag.MinimumStockLevel;
             <tr class="@(tag.Status == EntityStatus.Active && tag.StockQuantity <= tag.MinimumStockLevel ? (isOut ? "table-danger" : "table-warning") : "")">
                 <td><a asp-action="Edit" asp-route-id="@tag.Id">@tag.Name</a></td>
-                <td>@tag.CategoryName</td>
+                <td>@tag.CategoryNames</td>
                 <td><a asp-controller="Products" asp-action="Index" asp-route-tagId="@tag.Id">@tag.StockQuantity</a></td>
                 <td>@tag.MinimumStockLevel</td>
                 <td>

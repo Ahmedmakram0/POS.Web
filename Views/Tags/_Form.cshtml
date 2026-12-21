@@ -8,11 +8,10 @@
     <span asp-validation-for="Name" class="text-danger"></span>
 </div>
 <div class="mb-3">
-    <label asp-for="CategoryId" class="form-label"></label>
-    <select asp-for="CategoryId" class="form-select" asp-items="@(new SelectList(Model.Categories, "Id", "Name"))">
-        <option value="">اختر الفئة</option>
+    <label asp-for="CategoryIds" class="form-label"></label>
+    <select asp-for="CategoryIds" class="form-select" asp-items="@(new SelectList(Model.Categories, "Id", "Name"))" multiple size="5" data-category-picker data-placeholder-text="لم يتم اختيار فئات بعد">
     </select>
-    <span asp-validation-for="CategoryId" class="text-danger"></span>
+    <span asp-validation-for="CategoryIds" class="text-danger"></span>
 </div>
 <div class="mb-3">
     <label asp-for="MinimumStockLevel" class="form-label"></label>

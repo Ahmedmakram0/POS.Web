@@ -132,6 +132,19 @@
                         </select>
                     </div>
                 </div>
+                <div class="mb-2">
+                    <label class="form-label">إضافة وسم جديد</label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="qaNewTagName" class="form-control" placeholder="اسم وسم جديد" maxlength="200" />
+                        <button type="button" class="btn btn-outline-secondary" id="qaAddTagBtn">+ وسم جديد</button>
+                    </div>
+                    <select id="qaNewTagCategory" class="form-select form-select-sm mt-2" multiple size="4" data-category-picker data-placeholder-text="اختر فئات الوسم">
+                        @foreach (var c in Model.Categories)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </div>
                 <div class="mb-2 mt-2">
                     <label class="form-label">الموقع داخل الفرع - اختياري</label>
                     <input type="text" id="qaLocation" class="form-control" placeholder="مثال: ممر 3 - رف ب" />
@@ -257,6 +270,49 @@
         document.getElementById('qaBarcode').value = data.barcode;
     });
 
+    document.getElementById('qaAddTagBtn').addEventListener('click', async () => {
+        const errorBox = document.getElementById('quickAddError');
+        errorBox.classList.add('d-none');
+
+        const nameInput = document.getElementById('qaNewTagName');
+        const categorySelect = document.getElementById('qaNewTagCategory');
+        const name = nameInput.value.trim();
+        const categoryIds = Array.from(categorySelect.selectedOptions).map(o => parseInt(o.value, 10));
+        if (!name || categoryIds.length === 0) {
+            errorBox.textContent = 'اسم الوسم وفئته مطلوبان.';
+            errorBox.classList.remove('d-none');
+            return;
+        }
+
+        const res = await fetch('/Tags/QuickCreate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': antiforgeryToken },
+            body: JSON.stringify({ name, categoryIds }),
+        });
+
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({ message: 'تعذر إضافة الوسم.' }));
+            errorBox.textContent = data.message || 'تعذر إضافة الوسم.';
+            errorBox.classList.remove('d-none');
+            return;
+        }
+
+        const tag = await res.json();
+        const tagSelect = document.getElementById('qaTag');
+        const option = document.createElement('option');
+        option.value = tag.id;
+        option.textContent = tag.name;
+        tagSelect.appendChild(option);
+        tagSelect.value = tag.id;
+
+        nameInput.value = '';
+        if (categorySelect.categoryPicker) {
+            categorySelect.categoryPicker.reset();
+        } else {
+            categorySelect.selectedIndex = -1;
+        }
+    });
+
     document.getElementById('qaSaveBtn').addEventListener('click', async () => {
         const errorBox = document.getElementById('quickAddError');
         errorBox.classList.add('d-none');
@@ -308,6 +364,11 @@
             qaCategory.selectedIndex = -1;
         }
         document.getElementById('qaTag').value = '';
+        document.getElementById('qaNewTagName').value = '';
+        const qaNewTagCategory = document.getElementById('qaNewTagCategory');
+        if (qaNewTagCategory.categoryPicker) {
+            qaNewTagCategory.categoryPicker.reset();
+        }
         document.getElementById('qaStore').value = '';
         document.getElementById('qaLocation').value = '';
         document.getElementById('qaCostPrice').value = '0';

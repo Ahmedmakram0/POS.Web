@@ -36,7 +36,7 @@ public class TagsController(ITagService tagService, ICategoryService categorySer
 
         try
         {
-            await tagService.CreateAsync(new CreateTagRequest(model.Name, model.CategoryId ?? 0, model.MinimumStockLevel));
+            await tagService.CreateAsync(new CreateTagRequest(model.Name, model.CategoryIds, model.MinimumStockLevel));
             TempData["Success"] = "تم إضافة الوسم بنجاح.";
             return RedirectToAction(nameof(Index));
         }
@@ -48,10 +48,32 @@ public class TagsController(ITagService tagService, ICategoryService categorySer
         }
     }
 
+    // Lets other screens (product create/edit, purchase invoice quick-add) create a tag inline
+    // without leaving the form. Minimum stock level starts at zero and can be set later on the Tags page.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> QuickCreate([FromBody] QuickCreateTagRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name) || request.CategoryIds is null || request.CategoryIds.Count == 0)
+        {
+            return BadRequest(new { message = "اسم الوسم والفئة مطلوبة." });
+        }
+
+        try
+        {
+            var tag = await tagService.CreateAsync(new CreateTagRequest(request.Name.Trim(), request.CategoryIds, 0));
+            return Json(new { id = tag.Id, name = tag.Name });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
     [HttpGet]
     public async Task<IActionResult> Edit(int id)
     {
-        var tag = await tagService.GetByIdAsync(id);
+        var tag = await tagService.GetForEditAsync(id);
         if (tag is null)
         {
             return NotFound();
@@ -61,7 +83,7 @@ public class TagsController(ITagService tagService, ICategoryService categorySer
         {
             Id = tag.Id,
             Name = tag.Name,
-            CategoryId = tag.CategoryId,
+            CategoryIds = tag.Categories.Select(c => c.Id).ToList(),
             MinimumStockLevel = tag.MinimumStockLevel,
         };
         await PopulateLookupsAsync(model);
@@ -80,7 +102,7 @@ public class TagsController(ITagService tagService, ICategoryService categorySer
 
         try
         {
-            await tagService.UpdateAsync(id, new UpdateTagRequest(model.Name, model.CategoryId ?? 0, model.MinimumStockLevel));
+            await tagService.UpdateAsync(id, new UpdateTagRequest(model.Name, model.CategoryIds, model.MinimumStockLevel));
             TempData["Success"] = "تم تحديث الوسم بنجاح.";
             return RedirectToAction(nameof(Index));
         }
@@ -107,3 +129,5 @@ public class TagsController(ITagService tagService, ICategoryService categorySer
         model.Categories = await categoryService.GetAllAsync(includeInactive: true);
     }
 }
+
+public record QuickCreateTagRequest(string Name, List<int> CategoryIds);

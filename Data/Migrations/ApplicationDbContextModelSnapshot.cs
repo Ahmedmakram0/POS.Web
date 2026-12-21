@@ -1337,9 +1337,6 @@ namespace POS.Web.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("CategoryId")
-                        .HasColumnType("int");
-
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -1356,12 +1353,25 @@ namespace POS.Web.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CategoryId");
-
                     b.HasIndex("Name")
                         .IsUnique();
 
                     b.ToTable("Tags");
+                });
+
+            modelBuilder.Entity("POS.Web.Models.Entities.TagCategory", b =>
+                {
+                    b.Property<int>("TagId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.HasKey("TagId", "CategoryId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.ToTable("TagCategories");
                 });
 
             modelBuilder.Entity("POS.Web.Models.Identity.ApplicationUser", b =>
@@ -1729,7 +1739,7 @@ namespace POS.Web.Data.Migrations
                     b.Navigation("Supplier");
                 });
 
-            modelBuilder.Entity("POS.Web.Models.Entities.Tag", b =>
+            modelBuilder.Entity("POS.Web.Models.Entities.TagCategory", b =>
                 {
                     b.HasOne("POS.Web.Models.Entities.Category", "Category")
                         .WithMany()
@@ -1737,7 +1747,15 @@ namespace POS.Web.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("POS.Web.Models.Entities.Tag", "Tag")
+                        .WithMany()
+                        .HasForeignKey("TagId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.Navigation("Category");
+
+                    b.Navigation("Tag");
                 });
 
             modelBuilder.Entity("POS.Web.Models.Entities.Customer", b =>

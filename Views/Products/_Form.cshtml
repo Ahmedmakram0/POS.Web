@@ -30,11 +30,22 @@
     </div>
     <div class="col-md-4">
         <label asp-for="TagId" class="form-label"></label>
-        <select asp-for="TagId" class="form-select" asp-items="@(new SelectList(Model.Tags, "Id", "Name"))">
+        <select asp-for="TagId" class="form-select" id="tagSelect" asp-items="@(new SelectList(Model.Tags, "Id", "Name"))">
             <option value="">اختر الوسم</option>
         </select>
         <span asp-validation-for="TagId" class="text-danger"></span>
         <div class="form-text">الوسم هو التصنيف الأب للمنتج، وحد التنبيه يُضبط عليه وتُحسب كميته من مجموع مخزون المنتجات التابعة له.</div>
+        <div class="input-group input-group-sm mt-2">
+            <input type="text" id="newTagNameInput" class="form-control" placeholder="اسم وسم جديد" maxlength="200" />
+            <button type="button" class="btn btn-outline-secondary" id="addTagBtn">+ وسم جديد</button>
+        </div>
+        <select id="newTagCategorySelect" class="form-select form-select-sm mt-2" multiple size="4" data-category-picker data-placeholder-text="اختر فئات الوسم">
+            @foreach (var c in Model.Categories)
+            {
+                <option value="@c.Id">@c.Name</option>
+            }
+        </select>
+        <div id="newTagError" class="text-danger small d-none mt-1"></div>
     </div>
     <div class="col-md-4">
         <label asp-for="SupplierId" class="form-label"></label>
@@ -96,5 +107,49 @@
         const res = await fetch('@Url.Action("GenerateBarcode")');
         const data = await res.json();
         document.getElementById('barcodeInput').value = data.barcode;
+    });
+
+    document.getElementById('addTagBtn').addEventListener('click', async () => {
+        const nameInput = document.getElementById('newTagNameInput');
+        const categorySelect = document.getElementById('newTagCategorySelect');
+        const errorBox = document.getElementById('newTagError');
+        errorBox.classList.add('d-none');
+
+        const name = nameInput.value.trim();
+        const categoryIds = Array.from(categorySelect.selectedOptions).map(o => parseInt(o.value, 10));
+        if (!name || categoryIds.length === 0) {
+            errorBox.textContent = 'اسم الوسم وفئته مطلوبان.';
+            errorBox.classList.remove('d-none');
+            return;
+        }
+
+        const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+        const res = await fetch('@Url.Action("QuickCreate", "Tags")', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token },
+            body: JSON.stringify({ name, categoryIds }),
+        });
+
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({ message: 'تعذر إضافة الوسم.' }));
+            errorBox.textContent = data.message || 'تعذر إضافة الوسم.';
+            errorBox.classList.remove('d-none');
+            return;
+        }
+
+        const tag = await res.json();
+        const tagSelect = document.getElementById('tagSelect');
+        const option = document.createElement('option');
+        option.value = tag.id;
+        option.textContent = tag.name;
+        tagSelect.appendChild(option);
+        tagSelect.value = tag.id;
+
+        nameInput.value = '';
+        if (categorySelect.categoryPicker) {
+            categorySelect.categoryPicker.reset();
+        } else {
+            categorySelect.selectedIndex = -1;
+        }
     });
 </script>

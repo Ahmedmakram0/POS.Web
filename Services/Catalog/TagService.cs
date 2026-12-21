@@ -11,16 +11,42 @@ public class TagService(ApplicationDbContext db) : NamedEntityServiceBase<Tag>(d
 {
     protected override DbSet<Tag> Set => Db.Tags;
 
-    public async Task<List<TagListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null) =>
-        await BuildListQuery(includeInactive, search).ToListAsync();
+    private record TagListRow(int Id, string Name, int StockQuantity, int MinimumStockLevel, EntityStatus Status, int ProductCount);
 
-    public Task<PagedResult<TagListItemDto>> GetPagedForListAsync(
-        bool includeInactive = false, string? search = null, int page = 1, int pageSize = Paging.DefaultPageSize) =>
-        BuildListQuery(includeInactive, search).ToPagedAsync(page, pageSize);
-
-    private IQueryable<TagListItemDto> BuildListQuery(bool includeInactive, string? search)
+    public async Task<List<TagListItemDto>> GetAllForListAsync(bool includeInactive = false, string? search = null)
     {
-        var query = Db.Tags.Include(t => t.Category).AsQueryable();
+        var rows = await BuildListQuery(includeInactive, search).ToListAsync();
+        return await MapRowsAsync(rows);
+    }
+
+    public async Task<PagedResult<TagListItemDto>> GetPagedForListAsync(
+        bool includeInactive = false, string? search = null, int page = 1, int pageSize = Paging.DefaultPageSize)
+    {
+        var paged = await BuildListQuery(includeInactive, search).ToPagedAsync(page, pageSize);
+        var items = await MapRowsAsync(paged.Items);
+        return new PagedResult<TagListItemDto>(items, paged.Page, paged.PageSize, paged.TotalCount);
+    }
+
+    private async Task<List<TagListItemDto>> MapRowsAsync(IReadOnlyList<TagListRow> rows)
+    {
+        var ids = rows.Select(r => r.Id).ToList();
+        var categoriesByTag = (await Db.TagCategories
+                .Where(tc => ids.Contains(tc.TagId))
+                .Select(tc => new { tc.TagId, tc.Category!.Name })
+                .ToListAsync())
+            .GroupBy(x => x.TagId)
+            .ToDictionary(g => g.Key, g => string.Join("، ", g.Select(x => x.Name).OrderBy(n => n)));
+
+        return rows
+            .Select(r => new TagListItemDto(
+                r.Id, r.Name, categoriesByTag.GetValueOrDefault(r.Id, string.Empty),
+                r.StockQuantity, r.MinimumStockLevel, r.Status, r.ProductCount))
+            .ToList();
+    }
+
+    private IQueryable<TagListRow> BuildListQuery(bool includeInactive, string? search)
+    {
+        var query = Db.Tags.AsQueryable();
 
         if (!includeInactive)
         {
@@ -29,17 +55,20 @@ public class TagService(ApplicationDbContext db) : NamedEntityServiceBase<Tag>(d
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim();
-            query = query.Where(t => t.Name.Contains(term) || (t.Category != null && t.Category.Name.Contains(term)));
+            query = query.Where(t => t.Name.Contains(term) || t.Categories.Any(c => c.Name.Contains(term)));
         }
 
         return query
             .OrderBy(t => t.Name)
             .ThenBy(t => t.Id)
-            .Select(t => new TagListItemDto(
-                t.Id, t.Name, t.Category!.Name,
+            .Select(t => new TagListRow(
+                t.Id, t.Name,
                 t.Products.Sum(p => (int?)p.StockQuantity) ?? 0,
                 t.MinimumStockLevel, t.Status, t.Products.Count));
     }
+
+    public Task<Tag?> GetForEditAsync(int id) =>
+        Db.Tags.Include(t => t.Categories).FirstOrDefaultAsync(t => t.Id == id);
 
     private async Task<string> ValidateAndNormalizeNameAsync(string? name, int? excludeId = null)
     {
@@ -63,15 +92,21 @@ public class TagService(ApplicationDbContext db) : NamedEntityServiceBase<Tag>(d
         return normalized;
     }
 
-    private async Task<Category> ResolveCategoryAsync(int categoryId)
+    private async Task<List<Category>> ResolveCategoriesAsync(IReadOnlyCollection<int>? categoryIds)
     {
-        if (categoryId <= 0)
+        var distinctIds = (categoryIds ?? Array.Empty<int>()).Where(id => id > 0).Distinct().ToList();
+        if (distinctIds.Count == 0)
         {
-            throw new InvalidOperationException("يجب اختيار الفئة.");
+            throw new InvalidOperationException("يجب اختيار فئة واحدة على الأقل.");
         }
 
-        return await Db.Categories.FirstOrDefaultAsync(c => c.Id == categoryId)
-            ?? throw new InvalidOperationException("الفئة المختارة غير موجودة.");
+        var categories = await Db.Categories.Where(c => distinctIds.Contains(c.Id)).ToListAsync();
+        if (categories.Count != distinctIds.Count)
+        {
+            throw new InvalidOperationException("بعض الفئات المختارة غير موجودة.");
+        }
+
+        return categories;
     }
 
     public async Task<Tag> CreateAsync(CreateTagRequest request)
@@ -82,13 +117,12 @@ public class TagService(ApplicationDbContext db) : NamedEntityServiceBase<Tag>(d
         }
 
         var name = await ValidateAndNormalizeNameAsync(request.Name);
-        var category = await ResolveCategoryAsync(request.CategoryId);
+        var categories = await ResolveCategoriesAsync(request.CategoryIds);
 
         var tag = new Tag
         {
             Name = name,
-            CategoryId = category.Id,
-            Category = category,
+            Categories = categories,
             MinimumStockLevel = request.MinimumStockLevel,
         };
         Db.Tags.Add(tag);
@@ -103,13 +137,18 @@ public class TagService(ApplicationDbContext db) : NamedEntityServiceBase<Tag>(d
             throw new InvalidOperationException("يجب أن يكون الحد الأدنى للمخزون صفر أو أكثر.");
         }
 
-        var tag = await GetRequiredAsync(id);
+        var tag = await Db.Tags.Include(t => t.Categories).FirstOrDefaultAsync(t => t.Id == id)
+            ?? throw new KeyNotFoundException($"Tag {id} not found.");
         var name = await ValidateAndNormalizeNameAsync(request.Name, id);
-        var category = await ResolveCategoryAsync(request.CategoryId);
+        var categories = await ResolveCategoriesAsync(request.CategoryIds);
 
         tag.Name = name;
-        tag.CategoryId = category.Id;
         tag.MinimumStockLevel = request.MinimumStockLevel;
+        tag.Categories.Clear();
+        foreach (var category in categories)
+        {
+            tag.Categories.Add(category);
+        }
         await Db.SaveChangesAsync();
         return tag;
     }

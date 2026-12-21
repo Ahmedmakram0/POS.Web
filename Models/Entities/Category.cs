@@ -10,4 +10,5 @@ public class Category : INamedEntity
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<Product> Products { get; set; } = new List<Product>();
+    public ICollection<Tag> Tags { get; set; } = new List<Tag>();
 }
