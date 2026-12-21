@@ -75,6 +75,38 @@
 </form>
 
 <!-- Quick-add product modal: full product registration (incl. store) without leaving the invoice. -->
+<!-- New tag modal, opened from the product quick-add modal. -->
+<div class="modal fade" id="qaNewTagModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">إضافة وسم جديد</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="qaNewTagError" class="alert alert-danger small d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label" for="qaNewTagName">اسم الوسم</label>
+                    <input type="text" id="qaNewTagName" class="form-control" maxlength="200" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">فئات الوسم</label>
+                    <select id="qaNewTagCategory" class="form-select" multiple size="5" data-category-picker data-placeholder-text="اختر فئات الوسم">
+                        @foreach (var c in Model.Categories)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
+                <button type="button" class="btn btn-primary" id="qaAddTagBtn">حفظ الوسم</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="modal fade" id="quickAddModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -113,7 +145,7 @@
                     </div>
                     <div class="col-6">
                         <label class="form-label">الوسم</label>
-                        <select id="qaTag" class="form-select">
+                        <select id="qaTag" class="form-select" data-searchable-select data-placeholder-text="ابحث عن الوسم...">
                             <option value="">اختر الوسم</option>
                             @foreach (var t in Model.Tags)
                             {
@@ -133,17 +165,9 @@
                     </div>
                 </div>
                 <div class="mb-2">
-                    <label class="form-label">إضافة وسم جديد</label>
-                    <div class="input-group input-group-sm">
-                        <input type="text" id="qaNewTagName" class="form-control" placeholder="اسم وسم جديد" maxlength="200" />
-                        <button type="button" class="btn btn-outline-secondary" id="qaAddTagBtn">+ وسم جديد</button>
-                    </div>
-                    <select id="qaNewTagCategory" class="form-select form-select-sm mt-2" multiple size="4" data-category-picker data-placeholder-text="اختر فئات الوسم">
-                        @foreach (var c in Model.Categories)
-                        {
-                            <option value="@c.Id">@c.Name</option>
-                        }
-                    </select>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="qaOpenNewTagBtn">
+                        <i class="bi bi-plus-lg"></i> إضافة وسم جديد
+                    </button>
                 </div>
                 <div class="mb-2 mt-2">
                     <label class="form-label">الموقع داخل الفرع - اختياري</label>
@@ -270,8 +294,24 @@
         document.getElementById('qaBarcode').value = data.barcode;
     });
 
+    const quickAddModalEl = document.getElementById('quickAddModal');
+    const qaNewTagModalEl = document.getElementById('qaNewTagModal');
+
+    document.getElementById('qaOpenNewTagBtn').addEventListener('click', () => {
+        document.getElementById('qaNewTagError').classList.add('d-none');
+        quickAddModalEl.addEventListener('hidden.bs.modal', function handler() {
+            quickAddModalEl.removeEventListener('hidden.bs.modal', handler);
+            bootstrap.Modal.getOrCreateInstance(qaNewTagModalEl).show();
+        });
+        bootstrap.Modal.getOrCreateInstance(quickAddModalEl).hide();
+    });
+
+    qaNewTagModalEl.addEventListener('hidden.bs.modal', () => {
+        bootstrap.Modal.getOrCreateInstance(quickAddModalEl).show();
+    });
+
     document.getElementById('qaAddTagBtn').addEventListener('click', async () => {
-        const errorBox = document.getElementById('quickAddError');
+        const errorBox = document.getElementById('qaNewTagError');
         errorBox.classList.add('d-none');
 
         const nameInput = document.getElementById('qaNewTagName');
@@ -304,6 +344,7 @@
         option.textContent = tag.name;
         tagSelect.appendChild(option);
         tagSelect.value = tag.id;
+        tagSelect.dispatchEvent(new Event('change', { bubbles: true }));
 
         nameInput.value = '';
         if (categorySelect.categoryPicker) {
@@ -311,6 +352,7 @@
         } else {
             categorySelect.selectedIndex = -1;
         }
+        bootstrap.Modal.getOrCreateInstance(qaNewTagModalEl).hide();
     });
 
     document.getElementById('qaSaveBtn').addEventListener('click', async () => {
@@ -353,7 +395,7 @@
         const product = await res.json();
         addRow(product);
 
-        bootstrap.Modal.getInstance(document.getElementById('quickAddModal')).hide();
+        bootstrap.Modal.getInstance(quickAddModalEl).hide();
         document.getElementById('qaBarcode').value = '';
         document.getElementById('qaSku').value = '';
         document.getElementById('qaName').value = '';

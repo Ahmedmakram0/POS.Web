@@ -400,3 +400,44 @@ h1, h2, h3, h4, h5 {
   color: var(--text-muted);
   font-size: 0.85rem;
 }
+
+/* Searchable single-select used for tag selection */
+.searchable-select-list {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  z-index: 1050;
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: 0.25rem;
+  padding: 0.25rem;
+  background: #fff;
+  border: 1px solid var(--border, #dee2e6);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.12);
+}
+
+.searchable-select-option {
+  display: block;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.searchable-select-option:hover,
+.searchable-select-option.active {
+  background: var(--brand-light, #eef4ff);
+  color: var(--brand-dark, #1d3557);
+}
+
+.searchable-select-empty {
+  padding: 0.75rem;
+  text-align: center;
+  color: var(--text-muted, #6c757d);
+  font-size: 0.85rem;
+}

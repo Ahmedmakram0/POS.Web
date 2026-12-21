@@ -30,22 +30,14 @@
     </div>
     <div class="col-md-4">
         <label asp-for="TagId" class="form-label"></label>
-        <select asp-for="TagId" class="form-select" id="tagSelect" asp-items="@(new SelectList(Model.Tags, "Id", "Name"))">
+        <select asp-for="TagId" class="form-select" id="tagSelect" asp-items="@(new SelectList(Model.Tags, "Id", "Name"))" data-searchable-select data-placeholder-text="ابحث عن الوسم...">
             <option value="">اختر الوسم</option>
         </select>
         <span asp-validation-for="TagId" class="text-danger"></span>
         <div class="form-text">الوسم هو التصنيف الأب للمنتج، وحد التنبيه يُضبط عليه وتُحسب كميته من مجموع مخزون المنتجات التابعة له.</div>
-        <div class="input-group input-group-sm mt-2">
-            <input type="text" id="newTagNameInput" class="form-control" placeholder="اسم وسم جديد" maxlength="200" />
-            <button type="button" class="btn btn-outline-secondary" id="addTagBtn">+ وسم جديد</button>
-        </div>
-        <select id="newTagCategorySelect" class="form-select form-select-sm mt-2" multiple size="4" data-category-picker data-placeholder-text="اختر فئات الوسم">
-            @foreach (var c in Model.Categories)
-            {
-                <option value="@c.Id">@c.Name</option>
-            }
-        </select>
-        <div id="newTagError" class="text-danger small d-none mt-1"></div>
+        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="openNewTagModalBtn">
+            <i class="bi bi-plus-lg"></i> إضافة وسم جديد
+        </button>
     </div>
     <div class="col-md-4">
         <label asp-for="SupplierId" class="form-label"></label>
@@ -102,11 +94,48 @@
     <a asp-action="Index" class="btn btn-outline-secondary">إلغاء</a>
 </div>
 
+<div class="modal fade" id="newTagModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">إضافة وسم جديد</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="newTagError" class="alert alert-danger small d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label" for="newTagNameInput">اسم الوسم</label>
+                    <input type="text" id="newTagNameInput" class="form-control" maxlength="200" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label">فئات الوسم</label>
+                    <select id="newTagCategorySelect" class="form-select" multiple size="5" data-category-picker data-placeholder-text="اختر فئات الوسم">
+                        @foreach (var c in Model.Categories)
+                        {
+                            <option value="@c.Id">@c.Name</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">إلغاء</button>
+                <button type="button" class="btn btn-primary" id="addTagBtn">حفظ الوسم</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
     document.getElementById('generateBarcodeBtn').addEventListener('click', async () => {
         const res = await fetch('@Url.Action("GenerateBarcode")');
         const data = await res.json();
         document.getElementById('barcodeInput').value = data.barcode;
+    });
+
+    const newTagModalEl = document.getElementById('newTagModal');
+    document.getElementById('openNewTagModalBtn').addEventListener('click', () => {
+        document.getElementById('newTagError').classList.add('d-none');
+        bootstrap.Modal.getOrCreateInstance(newTagModalEl).show();
     });
 
     document.getElementById('addTagBtn').addEventListener('click', async () => {
@@ -144,6 +173,7 @@
         option.textContent = tag.name;
         tagSelect.appendChild(option);
         tagSelect.value = tag.id;
+        tagSelect.dispatchEvent(new Event('change', { bubbles: true }));
 
         nameInput.value = '';
         if (categorySelect.categoryPicker) {
@@ -151,5 +181,6 @@
         } else {
             categorySelect.selectedIndex = -1;
         }
+        bootstrap.Modal.getOrCreateInstance(newTagModalEl).hide();
     });
 </script>
