@@ -441,3 +441,23 @@ h1, h2, h3, h4, h5 {
   color: var(--text-muted, #6c757d);
   font-size: 0.85rem;
 }
+
+.product-suggestions {
+  position: absolute;
+  z-index: 1050;
+  top: 100%;
+  inset-inline: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  margin-top: 0.15rem;
+  background: #fff;
+  border: 1px solid var(--border, #dee2e6);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.12);
+}
+
+.product-suggestion-item {
+  border: 0;
+  border-radius: 0 !important;
+  font-size: 0.9rem;
+}

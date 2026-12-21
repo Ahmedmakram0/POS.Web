@@ -226,8 +226,8 @@ public class ProductsController(
         }
     }
 
-    // Resolves a scanned barcode or a typed product id to a product, for item-entry rows
-    // (e.g. purchase invoice lines) that accept either without a dropdown.
+    // Resolves a scanned barcode, typed product id, or product name to a product, for item-entry rows
+    // (e.g. purchase invoice lines) that accept any of them without a dropdown.
     [HttpGet]
     public async Task<IActionResult> LookupProduct(string code)
     {
@@ -236,8 +236,18 @@ public class ProductsController(
             return NotFound();
         }
 
-        var product = int.TryParse(code, out var id) ? await productService.GetByIdAsync(id) : null;
-        product ??= await productService.GetByBarcodeAsync(code.Trim());
+        var term = code.Trim();
+        var product = int.TryParse(term, out var id) ? await productService.GetByIdAsync(id) : null;
+        product ??= await productService.GetByBarcodeAsync(term);
+
+        if (product is null)
+        {
+            var matches = (await productService.GetAllAsync(new ProductFilter(Search: term)))
+                .Where(p => p.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            product = matches.FirstOrDefault(p => p.Name.Equals(term, StringComparison.OrdinalIgnoreCase))
+                ?? matches.FirstOrDefault();
+        }
 
         if (product is null)
         {
@@ -249,6 +259,38 @@ public class ProductsController(
             id = product.Id, name = product.Name, barcode = product.Barcode, costPrice = product.CostPrice,
             sellingPrice = product.SellingPrice,
         });
+    }
+
+    // Type-ahead suggestions for item-entry rows: matches product name, barcode, SKU, or id.
+    [HttpGet]
+    public async Task<IActionResult> SearchProducts(string? q)
+    {
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            return Json(Array.Empty<object>());
+        }
+
+        var term = q.Trim();
+        var matches = await productService.GetAllAsync(new ProductFilter(Search: term));
+
+        if (int.TryParse(term, out var id) && await productService.GetByIdAsync(id) is { } byId
+            && matches.All(p => p.Id != byId.Id))
+        {
+            matches.Insert(0, byId);
+        }
+
+        var result = matches
+            .OrderByDescending(p => p.Name.Equals(term, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(p => p.Barcode.Equals(term, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(p => p.Name)
+            .Take(10)
+            .Select(p => new
+            {
+                id = p.Id, name = p.Name, barcode = p.Barcode, costPrice = p.CostPrice,
+                sellingPrice = p.SellingPrice,
+            });
+
+        return Json(result);
     }
 
     [HttpGet]

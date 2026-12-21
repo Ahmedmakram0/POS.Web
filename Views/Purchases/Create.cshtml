@@ -37,7 +37,7 @@
 <table class="table align-middle" id="itemsTable">
         <thead>
             <tr>
-                <th style="min-width:260px">الباركود / كود المنتج</th>
+                <th style="min-width:260px">المنتج (الاسم / الرقم / الباركود)</th>
                 <th>الكمية</th>
                 <th>سعر التكلفة</th>
                 <th>سعر البيع</th>
@@ -217,7 +217,10 @@
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td>
-                <input type="text" class="form-control code-input" placeholder="امسح الباركود أو أدخل كود المنتج" value="${product?.barcode ?? ''}" />
+                <div class="position-relative product-lookup-wrap">
+                    <input type="text" class="form-control code-input" autocomplete="off" placeholder="امسح الباركود أو ابحث بالاسم أو الكود أو الرقم" value="${product?.barcode ?? ''}" />
+                    <div class="list-group product-suggestions d-none"></div>
+                </div>
                 <div class="small mt-1 product-name-display ${product ? 'text-success' : 'text-muted'}">${product ? resolvedNameHtml(product) : 'لم يتم تحديد منتج بعد'}</div>
                 <input type="hidden" name="Items[${i}].ProductId" class="product-id-hidden" value="${product?.id ?? ''}" />
             </td>
@@ -230,14 +233,67 @@
         tbody.appendChild(tr);
 
         const codeInput = tr.querySelector('.code-input');
+        const suggestionsBox = tr.querySelector('.product-suggestions');
         const nameDisplay = tr.querySelector('.product-name-display');
         const idHidden = tr.querySelector('.product-id-hidden');
         const costInput = tr.querySelector('.cost');
         const sellInput = tr.querySelector('.sell');
         const qtyInput = tr.querySelector('.qty');
+        let searchTimer = null;
+        let searchSeq = 0;
+
+        function applyProduct(found) {
+            idHidden.value = found.id;
+            codeInput.value = found.barcode || found.name;
+            costInput.value = found.costPrice;
+            sellInput.value = found.sellingPrice ?? 0;
+            nameDisplay.className = 'small mt-1 product-name-display text-success';
+            nameDisplay.innerHTML = resolvedNameHtml(found);
+            suggestionsBox.classList.add('d-none');
+            suggestionsBox.innerHTML = '';
+            recalc();
+        }
+
+        function hideSuggestions() {
+            suggestionsBox.classList.add('d-none');
+            suggestionsBox.innerHTML = '';
+        }
+
+        function renderSuggestions(items) {
+            suggestionsBox.innerHTML = '';
+            if (!items.length) {
+                suggestionsBox.classList.add('d-none');
+                return;
+            }
+            items.forEach(item => {
+                const row = document.createElement('button');
+                row.type = 'button';
+                row.className = 'list-group-item list-group-item-action product-suggestion-item';
+                row.innerHTML = `<span class="fw-semibold">${item.name}</span>
+                    <span class="small text-muted ms-2">${item.barcode} · #${item.id}</span>`;
+                row.addEventListener('mousedown', e => {
+                    e.preventDefault();
+                    applyProduct(item);
+                });
+                suggestionsBox.appendChild(row);
+            });
+            suggestionsBox.classList.remove('d-none');
+        }
+
+        async function loadSuggestions(term) {
+            const seq = ++searchSeq;
+            try {
+                const res = await fetch(`/Products/SearchProducts?q=${encodeURIComponent(term)}`);
+                if (!res.ok || seq !== searchSeq || codeInput.value.trim() !== term) return;
+                renderSuggestions(await res.json());
+            } catch {
+                // Ignore transient lookup failures; the explicit lookup on Enter/blur still runs.
+            }
+        }
 
         async function resolveCode() {
             const code = codeInput.value.trim();
+            hideSuggestions();
             if (!code) {
                 idHidden.value = '';
                 nameDisplay.className = 'small mt-1 product-name-display text-muted';
@@ -248,23 +304,24 @@
             if (!res.ok) {
                 idHidden.value = '';
                 nameDisplay.className = 'small mt-1 product-name-display text-danger';
-                nameDisplay.innerHTML = '<i class="bi bi-x-circle"></i> لم يتم العثور على منتج بهذا الكود';
+                nameDisplay.innerHTML = '<i class="bi bi-x-circle"></i> لم يتم العثور على منتج بهذا الاسم أو الكود أو الرقم';
                 return;
             }
-            const found = await res.json();
-            idHidden.value = found.id;
-            codeInput.value = found.barcode;
-            costInput.value = found.costPrice;
-            sellInput.value = found.sellingPrice ?? 0;
-            nameDisplay.className = 'small mt-1 product-name-display text-success';
-            nameDisplay.innerHTML = resolvedNameHtml(found);
-            recalc();
+            applyProduct(await res.json());
         }
 
-        codeInput.addEventListener('keydown', e => {
-            if (e.key === 'Enter') { e.preventDefault(); resolveCode(); }
+        codeInput.addEventListener('input', () => {
+            const term = codeInput.value.trim();
+            idHidden.value = '';
+            clearTimeout(searchTimer);
+            if (!term) { hideSuggestions(); return; }
+            searchTimer = setTimeout(() => loadSuggestions(term), 200);
         });
-        codeInput.addEventListener('blur', resolveCode);
+        codeInput.addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); clearTimeout(searchTimer); resolveCode(); }
+            else if (e.key === 'Escape') { hideSuggestions(); }
+        });
+        codeInput.addEventListener('blur', () => { clearTimeout(searchTimer); resolveCode(); });
         costInput.addEventListener('input', recalc);
         qtyInput.addEventListener('input', recalc);
         tr.querySelector('.remove-row').addEventListener('click', () => { tr.remove(); recalc(); });
