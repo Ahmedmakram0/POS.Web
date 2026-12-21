@@ -50,3 +50,22 @@ public class SupplierPaymentFormViewModel
     [Display(Name = "طريقة الدفع")]
     public PaymentMethod Method { get; set; } = PaymentMethod.Cash;
 }
+
+public class PurchaseLabelItemViewModel
+{
+    public int PurchaseItemId { get; set; }
+    public Product Product { get; set; } = null!;
+    public int Copies { get; set; }
+    public int StockQuantity { get; set; }
+    public string? BarcodeError { get; set; }
+}
+
+public class PurchaseLabelPrintViewModel
+{
+    public PurchaseInvoice Invoice { get; set; } = null!;
+    public List<PurchaseLabelItemViewModel> Items { get; set; } = new();
+    public PaperLayout Layout { get; set; } = null!;
+    public List<PaperLayout> Layouts { get; set; } = new();
+    public List<string> OrderedParts { get; set; } = new();
+    public string SelectedItemIds { get; set; } = string.Empty;
+}

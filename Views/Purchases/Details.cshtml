@@ -35,31 +35,48 @@
     </div>
 </div>
 
-<h5 class="mb-3">الأصناف</h5>
-<div class="table-responsive">
-<table class="table table-striped mb-4">
-    <thead><tr><th>المنتج</th><th>الكمية</th><th>سعر التكلفة</th><th>سعر البيع</th><th>الإجمالي</th><th></th></tr></thead>
-    <tbody>
-        @foreach (var item in Model.Items)
-        {
-            <tr>
-                <td>@item.Product?.Name</td>
-                <td>@item.Quantity</td>
-                <td>@item.UnitCostPrice.ToString("N2")</td>
-                <td>@item.SellingPrice.ToString("N2")</td>
-                <td>@item.LineTotal.ToString("N2")</td>
-                <td class="text-end">
-                    <a class="btn btn-sm btn-outline-dark" asp-controller="Products" asp-action="PrintLabels" asp-route-id="@item.ProductId" target="_blank" title="طباعة ملصق الباركود">
-                        <i class="bi bi-printer"></i>
-                    </a>
-                </td>
-            </tr>
-        }
-    </tbody>
-</table>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="mb-0">الأصناف</h5>
+    <div class="d-flex align-items-center gap-3">
+        <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" id="selectAllItems" />
+            <label class="form-check-label" for="selectAllItems">تحديد الكل</label>
+        </div>
+        <button type="submit" form="printLabelsForm" class="btn btn-sm btn-primary" id="printSelectedLabels" disabled>
+            <i class="bi bi-upc-scan"></i> طباعة باركود المحدد
+        </button>
+    </div>
 </div>
+<form method="get" asp-action="PrintLabels" id="printLabelsForm">
+    <input type="hidden" name="id" value="@Model.Id" />
+    <div class="table-responsive">
+    <table class="table table-striped mb-4">
+        <thead><tr><th style="width:36px"></th><th>المنتج</th><th>الكمية</th><th>سعر التكلفة</th><th>سعر البيع</th><th>الإجمالي</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var item in Model.Items)
+            {
+                <tr>
+                    <td>
+                        <input class="form-check-input item-select" type="checkbox" name="items" value="@item.Id" aria-label="تحديد @item.Product?.Name" />
+                    </td>
+                    <td>@item.Product?.Name</td>
+                    <td>@item.Quantity</td>
+                    <td>@item.UnitCostPrice.ToString("N2")</td>
+                    <td>@item.SellingPrice.ToString("N2")</td>
+                    <td>@item.LineTotal.ToString("N2")</td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-dark" asp-controller="Products" asp-action="PrintLabels" asp-route-id="@item.ProductId" target="_blank" title="طباعة ملصق الباركود">
+                            <i class="bi bi-printer"></i>
+                        </a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    </div>
+</form>
 
-<h5 class="mb-3">الدفعات</h5>
+<h5 class="mb-3 mt-4">الدفعات</h5>
 <div class="table-responsive">
 <table class="table table-striped">
     <thead><tr><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th></tr></thead>
@@ -75,3 +92,29 @@
     </tbody>
 </table>
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const form = document.getElementById('printLabelsForm');
+            const selectAll = document.getElementById('selectAllItems');
+            const printBtn = document.getElementById('printSelectedLabels');
+            const checkboxes = Array.from(form.querySelectorAll('.item-select'));
+
+            function sync() {
+                const selected = checkboxes.filter(cb => cb.checked).length;
+                printBtn.disabled = selected === 0;
+                selectAll.checked = selected > 0 && selected === checkboxes.length;
+                selectAll.indeterminate = selected > 0 && selected < checkboxes.length;
+            }
+
+            selectAll.addEventListener('change', function () {
+                checkboxes.forEach(cb => { cb.checked = selectAll.checked; });
+                sync();
+            });
+
+            checkboxes.forEach(cb => cb.addEventListener('change', sync));
+            sync();
+        })();
+    </script>
+}

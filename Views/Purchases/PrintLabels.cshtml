@@ -1,0 +1,262 @@
+@model POS.Web.ViewModels.PurchaseLabelPrintViewModel
+@{
+    ViewData["Title"] = "طباعة ملصقات - " + Model.Invoice.InvoiceNumber;
+    var layout = Model.Layout;
+    var layouts = Model.Layouts;
+    var orderedParts = Model.OrderedParts;
+    var labelWidthMm = layout.EffectiveWidthMm;
+    var labelHeightMm = layout.EffectiveHeightMm ?? layout.HeightMm ?? 38m;
+    var contentWidthMm = Math.Max(5m, layout.ContentWidthMm);
+    var contentHeightMm = Math.Max(5m, layout.ContentHeightMm > 0m ? layout.ContentHeightMm : labelHeightMm - layout.MarginTopMm - layout.MarginBottomMm);
+    var nameMaxHeightMm = Math.Max(2m, contentHeightMm * 0.32m);
+    var printableItems = Model.Items.Where(i => string.IsNullOrEmpty(i.BarcodeError)).ToList();
+    var totalLabels = printableItems.Sum(i => i.Copies);
+
+    string Mm(decimal value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    var labelWidthCss = Mm(labelWidthMm);
+    var labelHeightCss = Mm(labelHeightMm);
+    var paddingCss = $"{Mm(layout.MarginTopMm)}mm {Mm(layout.MarginRightMm)}mm {Mm(layout.MarginBottomMm)}mm {Mm(layout.MarginLeftMm)}mm";
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>طباعة ملصقات - فاتورة @Model.Invoice.InvoiceNumber</title>
+    <script src="~/lib/jsbarcode/JsBarcode.all.min.js"></script>
+    <style>
+        /* Label dimensions, margins and barcode fitting are driven by the selected PaperLayout. */
+        @@page {
+            size: @(labelWidthCss)mm @(labelHeightCss)mm;
+            margin: 0;
+        }
+
+        html, body { margin: 0; padding: 0; }
+        body { font-family: Tahoma, Arial, sans-serif; background: #f2f2f2; }
+        .toolbar { padding: 12px 16px; background: #fff; border-bottom: 1px solid #ddd; }
+        .toolbar .row-like { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+        .toolbar input[type="number"] { width: 74px; }
+        .toolbar select { min-width: 220px; padding: 4px 6px; }
+        .toolbar .copies-list { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; }
+        .toolbar .copies-item { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid #ddd; border-radius: 6px; }
+        .toolbar .copies-item .meta { color: #666; font-size: 0.85em; }
+
+        .labels { padding: 16px; }
+
+        .product-labels { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+        .product-labels:last-child { margin-bottom: 0; }
+
+        .label {
+            width: @(labelWidthCss)mm;
+            height: @(labelHeightCss)mm;
+            box-sizing: border-box;
+            padding: @paddingCss;
+            border: 1px dashed #999;
+            background: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            text-align: center;
+        }
+
+        .label .name {
+            font-size: 2.3mm;
+            line-height: 1.15;
+            font-weight: bold;
+            max-height: @(Mm(nameMaxHeightMm))mm;
+            overflow: hidden;
+            word-break: break-word;
+        }
+
+        .label .barcode-wrap {
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 0.5mm 0;
+            overflow: hidden;
+        }
+
+        .label .barcode {
+            display: block;
+            max-width: 100%;
+            image-rendering: pixelated;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        .label .price {
+            font-size: 2.6mm;
+            font-weight: bold;
+            line-height: 1.1;
+        }
+
+        .alert-danger { margin: 16px; padding: 12px 16px; border: 1px solid #f5c2c7; background: #f8d7da; color: #842029; border-radius: 6px; }
+        .alert-danger.print-warning { margin: 0 0 10px; }
+
+        @@media print {
+            body { background: #fff; }
+            .toolbar { display: none !important; }
+            .labels { display: block; padding: 0; }
+            .product-labels { display: block; margin: 0; }
+            .label {
+                border: none;
+                margin: 0;
+                page-break-after: always;
+                break-after: page;
+            }
+            .product-labels:last-child .label:last-child { page-break-after: auto; break-after: auto; }
+        }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <form method="get">
+            <input type="hidden" name="id" value="@Model.Invoice.Id" />
+            @foreach (var item in Model.Items)
+            {
+                <input type="hidden" name="items" value="@item.PurchaseItemId" />
+            }
+            <div class="row-like">
+                <span>فاتورة شراء: <strong>@Model.Invoice.InvoiceNumber</strong></span>
+                <label>
+                    مقاس الملصق:
+                    <select name="layoutId" onchange="this.form.submit()">
+                        @foreach (var option in layouts)
+                        {
+                            <option value="@option.Id" selected="@(option.Id == layout.Id)">
+                                @option.Name (@Mm(option.EffectiveWidthMm)*@Mm(option.EffectiveHeightMm ?? option.HeightMm ?? 38m) مم@(option.IsLandscapeEffective ? " - عرضي" : ""))
+                            </option>
+                        }
+                    </select>
+                </label>
+                <button type="submit">تحديث</button>
+                @if (totalLabels > 0)
+                {
+                    <button type="button" onclick="window.print()">طباعة (@totalLabels ملصق)</button>
+                }
+                <a href="@Url.Action("Details", "Purchases", new { id = Model.Invoice.Id })" class="btn btn-outline-secondary btn-sm">رجوع</a>
+                <span style="color:#666;">المقاس الحالي: @labelWidthCss×@labelHeightCss مم</span>
+            </div>
+            <div class="copies-list" style="margin-top:10px;">
+                @foreach (var item in Model.Items)
+                {
+                    <label class="copies-item">
+                        <span>@item.Product.Name</span>
+                        <span class="meta">(بالفاتورة: @Model.Invoice.Items.First(i => i.Id == item.PurchaseItemId).Quantity — بالمخزون: @item.StockQuantity)</span>
+                        <span>عدد الملصقات:</span>
+                        <input type="number" name="copies_@item.PurchaseItemId" value="@item.Copies" min="1" max="500" />
+                    </label>
+                }
+            </div>
+        </form>
+    </div>
+
+    @if (Model.Items.Count == 0)
+    {
+        <div class="alert-danger">لا توجد أصناف صالحة لطباعة الملصقات.</div>
+    }
+
+    @foreach (var item in Model.Items)
+    {
+        if (!string.IsNullOrEmpty(item.BarcodeError))
+        {
+            <div class="alert-danger">
+                لا يمكن طباعة ملصقات المنتج "@item.Product.Name": @item.BarcodeError
+                <div style="margin-top:8px;">
+                    <a href="@Url.Action("Edit", "Products", new { id = item.Product.Id })">تعديل المنتج</a>
+                </div>
+            </div>
+        }
+    }
+
+    @if (printableItems.Count > 0)
+    {
+        <div class="labels">
+            @foreach (var item in printableItems)
+            {
+                <div class="product-labels" data-barcode="@item.Product.Barcode" data-product-name="@item.Product.Name">
+                    @for (var i = 0; i < item.Copies; i++)
+                    {
+                        <div class="label">
+                            @foreach (var key in orderedParts)
+                            {
+                                if (key == "name")
+                                {
+                                    <div class="name">@item.Product.Name</div>
+                                }
+                                else if (key == "barcode")
+                                {
+                                    <div class="barcode-wrap"><img class="barcode" alt="باركود @item.Product.Name" /></div>
+                                }
+                                else if (key == "price")
+                                {
+                                    <div class="price">@item.Product.SellingPrice.ToString("N2")</div>
+                                }
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <script>
+            (function () {
+                const contentWidthMm = @Mm(contentWidthMm);
+                const contentHeightMm = @Mm(contentHeightMm);
+                const maxBarcodeHeightMm = Math.max(4, Math.min(contentHeightMm * 0.5, contentWidthMm));
+                const groups = document.querySelectorAll('.product-labels');
+
+                groups.forEach(group => {
+                    const barcodeValue = group.getAttribute('data-barcode') || '';
+                    const productName = group.getAttribute('data-product-name') || '';
+                    const barcodeImages = group.querySelectorAll('.barcode');
+                    if (barcodeImages.length === 0) return;
+
+                    try {
+                        // Render to a high-resolution canvas and print a PNG image. Some thermal
+                        // printer drivers do not rasterize SVG elements correctly when printing,
+                        // even though the barcode appears fine in the PDF/screen preview.
+                        const canvas = document.createElement('canvas');
+                        JsBarcode(canvas, barcodeValue, {
+                            format: 'CODE128', width: 2, height: 60, displayValue: true, fontSize: 16, margin: 4,
+                            background: '#ffffff', lineColor: '#000000',
+                        });
+
+                        if (!(canvas.width > 0) || !(canvas.height > 0)) {
+                            throw new Error('invalid barcode dimensions');
+                        }
+
+                        const dataUrl = canvas.toDataURL('image/png');
+                        const ratio = canvas.height / canvas.width;
+                        let renderWidth = contentWidthMm;
+                        let renderHeight = renderWidth * ratio;
+                        if (renderHeight > maxBarcodeHeightMm) {
+                            renderHeight = maxBarcodeHeightMm;
+                            renderWidth = renderHeight / ratio;
+                        }
+
+                        barcodeImages.forEach(el => {
+                            el.src = dataUrl;
+                            el.style.width = renderWidth + 'mm';
+                            el.style.height = renderHeight + 'mm';
+                        });
+                    } catch (e) {
+                        barcodeImages.forEach(el => {
+                            el.style.display = 'none';
+                        });
+
+                        const warning = document.createElement('div');
+                        warning.className = 'alert-danger print-warning';
+                        warning.textContent = 'تعذر إنشاء الباركود للمنتج "' + productName + '". تحقق من قيمة الباركود وعدّل المنتج.';
+                        group.parentElement.insertBefore(warning, group);
+                    }
+                });
+            })();
+        </script>
+    }
+</body>
+</html>
